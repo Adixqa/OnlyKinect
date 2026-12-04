@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<CodeBlocks_project_file>
+	<FileVersion major="1" minor="6" />
+	<Project>
+		<Option title="OnlyKinect" />
+		<Option pch_mode="2" />
+		<Option compiler="gcc" />
+		<Build>
+			<Target title="Debug">
+				<Option output="bin/Debug/OnlyKinect" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj/Debug/" />
+				<Option type="1" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-g" />
+					<Add option="-std=c++17" />
+					<Add option="-DONLYKINECT_HAS_ZLIB" />
+					<Add option="`sdl2-config --cflags`" />
+					<Add directory="include" />
+					<Add directory="../../libfreenect2/include" />
+				</Compiler>
+				<Linker>
+					<Add option="`sdl2-config --libs`" />
+					<Add library="freenect2" />
+					<Add library="freenect" />
+					<Add library="pthread" />
+					<Add library="z" />
+					<Add directory="../../libfreenect2/build/lib" />
+				</Linker>
+			</Target>
+			<Target title="Release">
+				<Option output="bin/Release/OnlyKinect" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj/Release/" />
+				<Option type="1" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-O3" />
+					<Add option="-march=native" />
+					<Add option="-std=c++17" />
+					<Add option="-DONLYKINECT_HAS_ZLIB" />
+					<Add option="`sdl2-config --cflags`" />
+					<Add directory="include" />
+					<Add directory="../../libfreenect2/include" />
+				</Compiler>
+				<Linker>
+					<Add option="-s" />
+					<Add option="`sdl2-config --libs`" />
+					<Add library="freenect2" />
+					<Add library="freenect" />
+					<Add library="pthread" />
+					<Add library="z" />
+					<Add directory="../../libfreenect2/build/lib" />
+				</Linker>
+			</Target>
+			<Target title="Debug-CUDA">
+				<Option output="bin/Debug-CUDA/OnlyKinect" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj/Debug-CUDA/" />
+				<Option type="1" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-g" />
+					<Add option="-std=c++17" />
+					<Add option="-DONLYKINECT_HAS_ZLIB" />
+					<Add option="-DONLYKINECT_CUDA" />
+					<Add option="`sdl2-config --cflags`" />
+					<Add directory="include" />
+					<Add directory="../../libfreenect2/include" />
+				</Compiler>
+				<Linker>
+					<Add option="`sdl2-config --libs`" />
+					<Add option="obj/Debug-CUDA/CudaAccel_cu.o" />
+					<Add option="-Wl,-rpath,/usr/local/cuda/lib64" />
+					<Add library="cudart" />
+					<Add directory="/usr/local/cuda/lib64" />
+					<Add directory="/usr/lib/cuda/lib64" />
+					<Add library="freenect2" />
+					<Add library="freenect" />
+					<Add library="pthread" />
+					<Add library="z" />
+					<Add directory="../../libfreenect2/build/lib" />
+				</Linker>
+				<ExtraCommands>
+					<Add before="sh tools/build_cuda_object.sh obj/Debug-CUDA -g" />
+				</ExtraCommands>
+			</Target>
+			<Target title="Release-CUDA">
+				<Option output="bin/Release-CUDA/OnlyKinect" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj/Release-CUDA/" />
+				<Option type="1" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-O3" />
+					<Add option="-march=native" />
+					<Add option="-std=c++17" />
+					<Add option="-DONLYKINECT_HAS_ZLIB" />
+					<Add option="-DONLYKINECT_CUDA" />
+					<Add option="`sdl2-config --cflags`" />
+					<Add directory="include" />
+					<Add directory="../../libfreenect2/include" />
+				</Compiler>
+				<Linker>
+					<Add option="-s" />
+					<Add option="`sdl2-config --libs`" />
+					<Add option="obj/Release-CUDA/CudaAccel_cu.o" />
+					<Add option="-Wl,-rpath,/usr/local/cuda/lib64" />
+					<Add library="cudart" />
+					<Add directory="/usr/local/cuda/lib64" />
+					<Add directory="/usr/lib/cuda/lib64" />
+					<Add library="freenect2" />
+					<Add library="freenect" />
+					<Add library="pthread" />
+					<Add library="z" />
+					<Add directory="../../libfreenect2/build/lib" />
+				</Linker>
+				<ExtraCommands>
+					<Add before="sh tools/build_cuda_object.sh obj/Release-CUDA -O3" />
+				</ExtraCommands>
+			</Target>
+		</Build>
+		<Compiler>
+			<Add option="-Wall" />
+		</Compiler>
+		<Unit filename="include/Humanoid.h" />
+		<Unit filename="include/HumanoidTracker.h" />
+		<Unit filename="include/KinectDevice.h" />
+		<Unit filename="include/KinectFrames.h" />
+		<Unit filename="include/KinectHandler.h" />
+		<Unit filename="include/KinectStream.h" />
+		<Unit filename="include/Main.h" />
+		<Unit filename="include/HumanoidDetector.h" />
+		<Unit filename="include/CudaAccel.h" />
+		<Unit filename="include/PreviewWindow.h" />
+		<Unit filename="main.cpp" />
+		<Unit filename="src/Humanoid.cpp" />
+		<Unit filename="src/HumanoidTracker.cpp" />
+		<Unit filename="src/KinectDevice.cpp" />
+		<Unit filename="src/KinectHandler.cpp" />
+		<Unit filename="src/KinectStream.cpp" />
+		<Unit filename="src/Main.cpp" />
+		<Unit filename="src/HumanoidDetector.cpp" />
+		<Unit filename="src/SkeletonEstimator.cpp" />
+		<Unit filename="include/SkeletonEstimator.h" />
+		<Unit filename="src/PreviewWindow.cpp" />
+		<Unit filename="include/Photo.h" />
+		<Unit filename="src/Photo.cpp" />
+		<Unit filename="include/FrameStream.h" />
+		<Unit filename="src/FrameStream.cpp" />
+		<Unit filename="include/BodyCutout.h" />
+		<Unit filename="src/BodyCutout.cpp" />
+		<Unit filename="include/SessionRecorder.h" />
+		<Unit filename="src/SessionRecorder.cpp" />
+		<Unit filename="include/OkLog.h" />
+		<Unit filename="include/OnlyKinect.h" />
+		<Unit filename="include/OnlyKinectConfig.h" />
+		<Unit filename="include/LedIndicator.h" />
+		<Unit filename="src/LedIndicator.cpp" />
+		<Unit filename="include/LightMeter.h" />
+		<Unit filename="src/OkLog.cpp" />
+		<Unit filename="src/OnlyKinectApi.cpp" />
+		<Unit filename="src/SkeletonPost.h" />
+		<Unit filename="src/SkeletonPost.cpp" />
+		<Extensions />
+	</Project>
+</CodeBlocks_project_file>

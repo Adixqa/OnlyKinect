@@ -1,0 +1,11 @@
+#ifndef ONLYKINECT_CONFIG_H
+#define ONLYKINECT_CONFIG_H
+
+#ifndef ONLYKINECT_HAS_V1
+#define ONLYKINECT_HAS_V1 1
+#endif
+#ifndef ONLYKINECT_HAS_V2
+#define ONLYKINECT_HAS_V2 1
+#endif
+
+#endif
