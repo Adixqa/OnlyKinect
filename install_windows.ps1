@@ -67,7 +67,12 @@ function Invoke-NativeLogged {
     } finally {
         $ErrorActionPreference = $previous
     }
-    if ($code -ne 0) { throw "$File failed with exit code $code (see $Log)" }
+    if ($code -ne 0) {
+        Write-Host "---- last lines of $Log ----" -ForegroundColor Yellow
+        if (Test-Path $Log) { Get-Content $Log -Tail 40 | ForEach-Object { Write-Host $_ } }
+        Write-Host '----' -ForegroundColor Yellow
+        throw "$File failed with exit code $code (see $Log)"
+    }
 }
 
 function Update-SessionPath {
@@ -242,9 +247,9 @@ if (-not (Test-Path $VcpkgExe)) {
 $env:VCPKG_ROOT = $Vcpkg
 $Toolchain = ToCMakePath (Join-Path $Vcpkg 'scripts\buildsystems\vcpkg.cmake')
 
-Write-Step 'Installing libusb, SDL2, libjpeg-turbo, glfw3 and zlib with vcpkg (the first time this takes a while)'
+Write-Step 'Installing libusb, SDL2, libjpeg-turbo (with TurboJPEG), glfw3 and zlib with vcpkg (the first time this takes a while)'
 # vcpkg has no libfreenect2 port, so libfreenect2 is built from source below, against these libraries.
-$packages = @('libusb', 'sdl2', 'libjpeg-turbo', 'glfw3', 'zlib') | ForEach-Object { "$($_):$Triplet" }
+$packages = @('libusb', 'sdl2', 'libjpeg-turbo[turbojpeg]', 'glfw3', 'zlib') | ForEach-Object { "$($_):$Triplet" }
 Invoke-Native $VcpkgExe (@('install', '--clean-after-build') + $packages)
 
 function Build-Freenect2([bool]$WithCuda) {
@@ -259,6 +264,11 @@ function Build-Freenect2([bool]$WithCuda) {
     $inc = Join-Path $VcpkgInstalled 'include'
     $lib = Join-Path $VcpkgInstalled 'lib'
     $bin = Join-Path $VcpkgInstalled 'bin'
+    foreach ($needed in @((Join-Path $inc 'libusb-1.0\libusb.h'), (Join-Path $lib 'libusb-1.0.lib'), (Join-Path $bin 'libusb-1.0.dll'),
+            (Join-Path $inc 'turbojpeg.h'), (Join-Path $lib 'turbojpeg.lib'), (Join-Path $bin 'turbojpeg.dll'),
+            (Join-Path $inc 'GLFW\glfw3.h'), (Join-Path $lib 'glfw3dll.lib'), (Join-Path $bin 'glfw3.dll'))) {
+        if (-not (Test-Path $needed)) { throw "vcpkg did not install $needed (needed to build libfreenect2)" }
+    }
     # libfreenect2's own Find modules do not know the vcpkg layout, so the results are given directly.
     $f2Args = @('-S', $f2Src, '-B', $f2Build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
         "-DCMAKE_INSTALL_PREFIX=$(ToCMakePath $f2Prefix)",
@@ -273,7 +283,7 @@ function Build-Freenect2([bool]$WithCuda) {
         "-DGLFW3_LIBRARIES=$(ToCMakePath (Join-Path $lib 'glfw3dll.lib'))",
         "-DGLFW3_DLL=$(ToCMakePath (Join-Path $bin 'glfw3.dll'))",
         '-DENABLE_OPENCL=OFF', '-DBUILD_EXAMPLES=OFF', '-DBUILD_OPENNI2_DRIVER=OFF',
-        '-DCMAKE_POLICY_VERSION_MINIMUM=3.5')
+        '-DCMAKE_POLICY_VERSION_MINIMUM=3.10')
     if ($WithCuda) {
         $cudaRoot = Split-Path -Parent (Split-Path -Parent $Nvcc)
         $f2Args += @('-DENABLE_CUDA=ON', "-DCUDA_TOOLKIT_ROOT_DIR=$(ToCMakePath $cudaRoot)")
@@ -323,7 +333,7 @@ if (-not $NoV1) {
             "-DLIBUSB_1_INCLUDE_DIR=$(ToCMakePath (Join-Path $VcpkgInstalled 'include\libusb-1.0'))",
             "-DLIBUSB_1_LIBRARY=$(ToCMakePath (Join-Path $VcpkgInstalled 'lib\libusb-1.0.lib'))",
             '-DBUILD_EXAMPLES=OFF', '-DBUILD_FAKENECT=OFF', '-DBUILD_PYTHON3=OFF', '-DBUILD_PYTHON=OFF',
-            '-DCMAKE_POLICY_VERSION_MINIMUM=3.5')
+            '-DCMAKE_POLICY_VERSION_MINIMUM=3.10')
         Invoke-NativeLogged $f1Log 'cmake' $f1Args
         Invoke-NativeLogged $f1Log 'cmake' @('--build', $f1Build, '-j', "$Jobs")
         Invoke-NativeLogged $f1Log 'cmake' @('--install', $f1Build)
