@@ -16,15 +16,15 @@ namespace MotorPlanner {
             if (topMargin < wantTop) {
                 shift = wantTop - topMargin;
             } else if (bottomMargin < wantBottom) {
-                shift = -std::min(wantBottom - bottomMargin, topMargin - wantTop);
+                shift = -(std::min)(wantBottom - bottomMargin, topMargin - wantTop);
             }
         } else {
             if (topMargin < wantTop * 0.5f) {
                 shift = wantTop - topMargin;
             } else if (bottomMargin < wantBottom) {
-                shift = -std::min(wantBottom - bottomMargin, std::max(0.0f, topMargin - wantTop));
+                shift = -(std::min)(wantBottom - bottomMargin, (std::max)(0.0f, topMargin - wantTop));
             } else if (topMargin < wantTop) {
-                shift = std::min(wantTop - topMargin, bottomMargin - wantBottom);
+                shift = (std::min)(wantTop - topMargin, bottomMargin - wantBottom);
             }
         }
 

@@ -320,6 +320,9 @@ endif()
 if(ONLYKINECT_BUILD_EXAMPLES AND ONLYKINECT_BUILD_STATIC)
     add_executable(classes_demo examples/cpp/ClassesDemo.cpp)         # the C++ classes used directly
     target_link_libraries(classes_demo PRIVATE onlykinect_static)
+    if(MSVC)
+        target_compile_definitions(classes_demo PRIVATE NOMINMAX)   # windows.h (pulled in by libfreenect) defines min/max macros
+    endif()
 endif()
 
 #the test program
@@ -372,6 +375,14 @@ if(ONLYKINECT_TEST_APP_WANTED)
         set_target_properties(OnlyKinect PROPERTIES BUILD_RPATH "@executable_path;${ONLYKINECT_RPATH_DIRS}")
     elseif(UNIX)
         set_target_properties(OnlyKinect PROPERTIES BUILD_RPATH "$ORIGIN;${ONLYKINECT_RPATH_DIRS}")
+    endif()
+    if(WIN32)
+        # OnlyKinect.exe and onlykinect.dll differ only in letter case, and Windows file names are case-insensitive:
+        # without this both link steps write the same OnlyKinect.lib / .exp / .pdb and fail with LNK1104.
+        set_target_properties(OnlyKinect PROPERTIES
+            ARCHIVE_OUTPUT_NAME OnlyKinectExe
+            ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/exe-implib"
+            PDB_NAME OnlyKinectExe)
     endif()
     if(MSVC)
         target_compile_options(OnlyKinect PRIVATE /W3 /utf-8)

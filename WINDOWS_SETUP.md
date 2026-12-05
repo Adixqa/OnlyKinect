@@ -4,6 +4,7 @@
 The rest of this page is the manual way.
 
 Windows needs a special driver before libfreenect can talk to the kinect.
+Also you need to disable smart app control or else windows will block the helper script - which will result in a failure.
 
 
 ## Requirements
@@ -24,7 +25,7 @@ Pick **one** of these. Do not install both.
 Download the latest x64 installer from https://github.com/daynix/UsbDk/releases and install it.
 This does not interfere with Microsoft's Kinect SDK.
 
-**Option B: libusbK with Zadig.**
+**Option B: libusbK with Zadig. (tested and recommended)**
 
 1. Download Zadig from https://zadig.akeo.ie
 2. Run it. In the Options menu tick "List All Devices" and untick "Ignore Hubs or Composite Parents".
@@ -40,6 +41,8 @@ tick "Delete the driver software for this device", then Action > Scan for hardwa
 Use Zadig as above and install **libusbK** for each V1 device you want to use
 (the camera and the motor show up as separate "Xbox NUI ..." entries). libfreenect
 needs libusb 1.0.22 or newer on Windows.
+
+For V1 you first need to install the driver for NUI Motor, then the Camera interface will show up after (install the driver for it too)
 
 ## Getting the kinect libraries
 

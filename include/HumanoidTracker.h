@@ -47,7 +47,7 @@ class HumanoidTracker {
         void SetHandStatesEnabled(bool enabled) { handStatesEnabled = enabled; }
         void SetDetectionRange(float minMm, float maxMm) { pendingMinMm = minMm; pendingMaxMm = maxMm; rangeChanged = true; }
 
-        void SetTargetFrameRate(int framesPerSecond) { targetFrameRate = std::max(0, framesPerSecond); }
+        void SetTargetFrameRate(int framesPerSecond) { targetFrameRate = (std::max)(0, framesPerSecond); }
         int GetTargetFrameRate() const { return targetFrameRate; }
 
         unsigned long long GetProcessedFrameCount() const { return processedFrames; }
@@ -74,7 +74,7 @@ class HumanoidTracker {
 
         void SetEstimateSkeletons(bool enabled) { estimateSkeletons = enabled; }
 
-        void SetMaxSkeletons(int maximum) { maxSkeletons = std::max(0, maximum); }
+        void SetMaxSkeletons(int maximum) { maxSkeletons = (std::max)(0, maximum); }
         int GetMaxSkeletons() const { return maxSkeletons; }
 
         LightExposure GetLightExposure();

@@ -282,6 +282,8 @@ function Build-Freenect2([bool]$WithCuda) {
         "-DGLFW3_INCLUDE_DIRS=$(ToCMakePath $inc)",
         "-DGLFW3_LIBRARIES=$(ToCMakePath (Join-Path $lib 'glfw3dll.lib'))",
         "-DGLFW3_DLL=$(ToCMakePath (Join-Path $bin 'glfw3.dll'))",
+        # vcpkg installs pkgconf; libfreenect2 would then look libusb and GLFW up through it and ignore the paths above
+        '-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON',
         '-DENABLE_OPENCL=OFF', '-DBUILD_EXAMPLES=OFF', '-DBUILD_OPENNI2_DRIVER=OFF',
         '-DCMAKE_POLICY_VERSION_MINIMUM=3.10')
     if ($WithCuda) {
@@ -326,6 +328,16 @@ if (-not $NoV1) {
     try {
         Invoke-Native (Join-Path $Vcpkg 'vcpkg.exe') @('install', '--clean-after-build', "pthreads:$Triplet")
         Get-OrUpdateRepo 'https://github.com/OpenKinect/libfreenect.git' $f1Src
+        # libfreenect builds a shared and a static copy of freenect and of freenect_sync with the same file name (.lib): Ninja refuses that on Windows
+        foreach ($relative in @('src\CMakeLists.txt', 'wrappers\c_sync\CMakeLists.txt')) {
+            $f1Cmake = Join-Path $f1Src $relative
+            if (-not (Test-Path $f1Cmake)) { continue }
+            $f1Text = [System.IO.File]::ReadAllText($f1Cmake)
+            if ($f1Text -match 'OUTPUT_NAME freenect(_sync)?\)') {
+                $f1Text = $f1Text -replace 'OUTPUT_NAME (freenect(?:_sync)?)\)', 'OUTPUT_NAME $1_static)'
+                [System.IO.File]::WriteAllText($f1Cmake, $f1Text, (New-Object System.Text.UTF8Encoding($false)))
+            }
+        }
         if (Test-Path $f1Build) { Remove-Item -Recurse -Force $f1Build }
         $f1Args = @('-S', $f1Src, '-B', $f1Build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
             "-DCMAKE_INSTALL_PREFIX=$(ToCMakePath $Prefix)",
