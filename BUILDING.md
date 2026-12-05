@@ -8,7 +8,7 @@ One script per platform. Each one installs what is missing, builds the Kinect li
 | platform | run | GPU code of OnlyKinect | what it uses for the Kinect libraries |
 | --- | --- | --- | --- |
 | Linux (apt / dnf / pacman) | `./install_linux.sh` | CUDA, when `nvcc` is there (it installs the toolkit if an NVIDIA GPU is found) | libfreenect and libfreenect2 built from source (libfreenect2 with its CUDA pipeline when possible) |
-| Windows 10 / 11 x64 | `install_windows.bat` or `powershell -ExecutionPolicy Bypass -File install_windows.ps1` (first time as administrator) | CUDA, when the toolkit is there (winget installs it if an NVIDIA GPU is found) | vcpkg (libusb, SDL2, libfreenect2) and libfreenect built from source |
+| Windows 10 / 11 x64 | `install_windows.bat` or `powershell -ExecutionPolicy Bypass -File install_windows.ps1` (first time as administrator) | CUDA, when the toolkit is there (winget installs it if an NVIDIA GPU is found) | vcpkg (libusb, SDL2, libjpeg-turbo, GLFW), libfreenect2 and libfreenect built from source |
 | macOS (Apple Silicon / Intel) | `./install_macos.sh` | Metal (macOS has no CUDA) | Homebrew, bundled into `dist/` with dylibbundler |
 
 Options: `--cuda=auto|on|off` (Linux) / `-Cuda Auto|On|Off` (Windows), `--metal=auto|on|off` (macOS), `--no-v1`, `--clean`, `--help`. All of them fall back
@@ -198,8 +198,8 @@ Same code, same CMake options. What is different from Linux:
    driver there = the CPU code is used quietly.
 5. Architecture: `nvidia-smi --query-gpu=compute_cap --format=csv,noheader` (7.5 -> `75`), or `-DONLYKINECT_CUDA_ARCHITECTURES=native` with CMake 3.24+.
 
-The CUDA pipeline of **libfreenect2** is a different thing (the vcpkg port of libfreenect2 has none, the OpenGL pipeline is the GPU option there);
-`install_windows.ps1 -Libfreenect2Cuda` tries to build libfreenect2 itself with CUDA and falls back to the vcpkg one.
+The CUDA pipeline of **libfreenect2** is a different thing (by default it is built without CUDA, the OpenGL pipeline is the GPU option there);
+`install_windows.ps1 -Libfreenect2Cuda` tries to build libfreenect2 itself with CUDA and falls back to the build without CUDA.
 
 ### Metal on macOS
 

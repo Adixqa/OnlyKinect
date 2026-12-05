@@ -147,3 +147,8 @@ blinking green and an alternating red/yellow blink. Blinking is done by switchin
 | 8 | connected, nothing is using the sensor | green, blinking |
 
 Conditions have to hold for 1 to 3 seconds before they show, so the LED does not flicker. The logic is in `LedIndicator.h` (no hardware needed to test it).
+
+
+# Legacy OnlyKinect
+
+OnlyKinect has been force updated, therefore version 2.0.0 is no longer available. However this should not affect compatibility as no API calls were changed (only added).

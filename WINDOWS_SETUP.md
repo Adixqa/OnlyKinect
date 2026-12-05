@@ -49,24 +49,18 @@ guarantee that is to take libusb from vcpkg for both.
 
 ### vcpkg, libusb and libfreenect2 (Kinect V2)
 
-vcpkg has a `libfreenect2` port (the libfreenect2 README documents it). Install vcpkg once:
+vcpkg has **no** `libfreenect2` port, so libfreenect2 is built from source. Take its dependencies from vcpkg. Install vcpkg once:
 
 ```
 git clone https://github.com/microsoft/vcpkg.git C:\vcpkg
 C:\vcpkg\bootstrap-vcpkg.bat
+C:\vcpkg\vcpkg install libusb:x64-windows sdl2:x64-windows libjpeg-turbo:x64-windows glfw3:x64-windows zlib:x64-windows
 ```
 
-then:
-
-```
-C:\vcpkg\vcpkg install libfreenect2:x64-windows libusb:x64-windows sdl2:x64-windows
-```
-
-This gives you libfreenect2 with the OpenGL depth pipeline (the port's default). Add
-`libfreenect2[opencl]:x64-windows` if you want OpenCL. The vcpkg port has **no CUDA
-option**, so the CUDA pipeline is only available if you build libfreenect2 yourself
-(follow the "Windows / Visual Studio" section of https://github.com/OpenKinect/libfreenect2
-and install the CUDA Toolkit first; NVIDIA GPUs only).
+Then build libfreenect2 (https://github.com/OpenKinect/libfreenect2) with CMake. Its find modules do not know the vcpkg layout, so pass
+`-DLibUSB_INCLUDE_DIRS`, `-DLibUSB_LIBRARIES`, `-DLibUSB_DLL`, `-DTurboJPEG_INCLUDE_DIRS`, `-DTurboJPEG_LIBRARIES`, `-DTurboJPEG_DLL`,
+`-DGLFW3_INCLUDE_DIRS`, `-DGLFW3_LIBRARIES` and `-DGLFW3_DLL` (see `Build-Freenect2` in install_windows.ps1 for the exact paths).
+This gives the OpenGL depth pipeline. For CUDA, install the CUDA Toolkit first and add `-DENABLE_CUDA=ON` (NVIDIA GPUs only).
 
 ### libfreenect (Kinect V1)
 
@@ -115,7 +109,7 @@ set LIBFREENECT2_PIPELINE=cpu
 
 Valid values are `cuda`, `gl`, `cl` and `cpu`. The CPU option always works but
 uses a lot of processor time. A GPU option is only available if libfreenect2
-was built with it (the vcpkg build: `gl`, and `cl` if you added the opencl feature).
+was built with it (the default build here: `gl`).
 
 ## Building as a library
 

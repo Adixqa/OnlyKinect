@@ -11,8 +11,8 @@ RUN AS ADMIN!!!
     Do not try to build libfreenect (Kinect V1).
 
 .PARAMETER Libfreenect2Cuda
-    Also try to build libfreenect2 itself from source with its CUDA depth pipeline (the vcpkg port has no CUDA option). Experimental: when it
-    fails the vcpkg libfreenect2 is used. This is separate from OnlyKinect's own CUDA code, which is always built when CUDA is found.
+    Build libfreenect2 with its CUDA depth pipeline (it is always built from source, vcpkg has no libfreenect2 port). Experimental: when it
+    fails libfreenect2 is built without CUDA. This is separate from OnlyKinect's own CUDA code, which is always built when CUDA is found.
 
 .PARAMETER InstallZadig
     Install Zadig with winget (the tool that replaces the Kinect's USB driver, see WINDOWS_SETUP.md).
@@ -239,42 +239,71 @@ $VcpkgExe = Join-Path $Vcpkg 'vcpkg.exe'
 if (-not (Test-Path $VcpkgExe)) {
     Invoke-Native (Join-Path $Vcpkg 'bootstrap-vcpkg.bat') @('-disableMetrics')
 }
+$env:VCPKG_ROOT = $Vcpkg
 $Toolchain = ToCMakePath (Join-Path $Vcpkg 'scripts\buildsystems\vcpkg.cmake')
 
-Write-Step 'Installing libusb, SDL2, libjpeg-turbo, glfw3, zlib and libfreenect2 with vcpkg (the first time this takes a while)'
-$packages = @('libusb', 'sdl2', 'libjpeg-turbo', 'glfw3', 'zlib', 'libfreenect2') | ForEach-Object { "$($_):$Triplet" }
+Write-Step 'Installing libusb, SDL2, libjpeg-turbo, glfw3 and zlib with vcpkg (the first time this takes a while)'
+# vcpkg has no libfreenect2 port, so libfreenect2 is built from source below, against these libraries.
+$packages = @('libusb', 'sdl2', 'libjpeg-turbo', 'glfw3', 'zlib') | ForEach-Object { "$($_):$Triplet" }
 Invoke-Native $VcpkgExe (@('install', '--clean-after-build') + $packages)
 
-$Freenect2Root = $VcpkgInstalled
+function Build-Freenect2([bool]$WithCuda) {
+    $f2Src = Join-Path $Deps 'libfreenect2'
+    $suffix = if ($WithCuda) { '-cuda' } else { '' }
+    $f2Build = Join-Path $Deps "build-libfreenect2$suffix"
+    $f2Prefix = Join-Path $Deps "install-libfreenect2$suffix"
+    $f2Log = Join-Path $Deps "libfreenect2$suffix.log"
+    if (Test-Path $f2Log) { Remove-Item $f2Log -Force }
+    Get-OrUpdateRepo 'https://github.com/OpenKinect/libfreenect2.git' $f2Src
+    if (Test-Path $f2Build) { Remove-Item -Recurse -Force $f2Build }
+    $inc = Join-Path $VcpkgInstalled 'include'
+    $lib = Join-Path $VcpkgInstalled 'lib'
+    $bin = Join-Path $VcpkgInstalled 'bin'
+    # libfreenect2's own Find modules do not know the vcpkg layout, so the results are given directly.
+    $f2Args = @('-S', $f2Src, '-B', $f2Build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+        "-DCMAKE_INSTALL_PREFIX=$(ToCMakePath $f2Prefix)",
+        "-DCMAKE_TOOLCHAIN_FILE=$Toolchain", "-DVCPKG_TARGET_TRIPLET=$Triplet",
+        "-DLibUSB_INCLUDE_DIRS=$(ToCMakePath (Join-Path $inc 'libusb-1.0'))",
+        "-DLibUSB_LIBRARIES=$(ToCMakePath (Join-Path $lib 'libusb-1.0.lib'))",
+        "-DLibUSB_DLL=$(ToCMakePath (Join-Path $bin 'libusb-1.0.dll'))",
+        "-DTurboJPEG_INCLUDE_DIRS=$(ToCMakePath $inc)",
+        "-DTurboJPEG_LIBRARIES=$(ToCMakePath (Join-Path $lib 'turbojpeg.lib'))",
+        "-DTurboJPEG_DLL=$(ToCMakePath (Join-Path $bin 'turbojpeg.dll'))",
+        "-DGLFW3_INCLUDE_DIRS=$(ToCMakePath $inc)",
+        "-DGLFW3_LIBRARIES=$(ToCMakePath (Join-Path $lib 'glfw3dll.lib'))",
+        "-DGLFW3_DLL=$(ToCMakePath (Join-Path $bin 'glfw3.dll'))",
+        '-DENABLE_OPENCL=OFF', '-DBUILD_EXAMPLES=OFF', '-DBUILD_OPENNI2_DRIVER=OFF',
+        '-DCMAKE_POLICY_VERSION_MINIMUM=3.5')
+    if ($WithCuda) {
+        $cudaRoot = Split-Path -Parent (Split-Path -Parent $Nvcc)
+        $f2Args += @('-DENABLE_CUDA=ON', "-DCUDA_TOOLKIT_ROOT_DIR=$(ToCMakePath $cudaRoot)")
+    } else {
+        $f2Args += '-DENABLE_CUDA=OFF'
+    }
+    Invoke-NativeLogged $f2Log 'cmake' $f2Args
+    Invoke-NativeLogged $f2Log 'cmake' @('--build', $f2Build, '-j', "$Jobs")
+    Invoke-NativeLogged $f2Log 'cmake' @('--install', $f2Build)
+    New-Item -ItemType Directory -Force -Path (Join-Path $f2Prefix 'bin') | Out-Null
+    foreach ($dll in (Get-ChildItem -Path $bin -Filter '*.dll')) {
+        Copy-Item -Force $dll.FullName (Join-Path $f2Prefix 'bin')
+    }
+    return $f2Prefix
+}
+
+$Freenect2Root = $null
 $Freenect2HasCuda = $false
 if ($Libfreenect2Cuda -and $Nvcc) {
-    Write-Step 'Trying libfreenect2 with its CUDA depth pipeline (experimental)'
-    $f2Src = Join-Path $Deps 'libfreenect2'
-    $f2Build = Join-Path $Deps 'build-libfreenect2-cuda'
-    $f2Prefix = Join-Path $Deps 'install-libfreenect2-cuda'
-    $f2Log = Join-Path $Deps 'libfreenect2-cuda.log'
-    if (Test-Path $f2Log) { Remove-Item $f2Log -Force }
+    Write-Step 'Building libfreenect2 with its CUDA depth pipeline (experimental)'
     try {
-        Get-OrUpdateRepo 'https://github.com/OpenKinect/libfreenect2.git' $f2Src
-        if (Test-Path $f2Build) { Remove-Item -Recurse -Force $f2Build }
-        $cudaRoot = Split-Path -Parent (Split-Path -Parent $Nvcc)
-        $f2Args = @('-S', $f2Src, '-B', $f2Build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
-            "-DCMAKE_INSTALL_PREFIX=$(ToCMakePath $f2Prefix)",
-            "-DCMAKE_TOOLCHAIN_FILE=$Toolchain", "-DVCPKG_TARGET_TRIPLET=$Triplet",
-            '-DENABLE_CUDA=ON', "-DCUDA_TOOLKIT_ROOT_DIR=$(ToCMakePath $cudaRoot)",
-            '-DENABLE_OPENCL=OFF', '-DBUILD_EXAMPLES=OFF', '-DBUILD_OPENNI2_DRIVER=OFF',
-            '-DCMAKE_POLICY_VERSION_MINIMUM=3.5')
-        Invoke-NativeLogged $f2Log 'cmake' $f2Args
-        Invoke-NativeLogged $f2Log 'cmake' @('--build', $f2Build, '-j', "$Jobs")
-        Invoke-NativeLogged $f2Log 'cmake' @('--install', $f2Build)
-        $Freenect2Root = $f2Prefix
+        $Freenect2Root = Build-Freenect2 $true
         $Freenect2HasCuda = $true
-        foreach ($dll in (Get-ChildItem -Path (Join-Path $VcpkgInstalled 'bin') -Filter '*.dll')) {
-            Copy-Item -Force $dll.FullName (Join-Path $f2Prefix 'bin')
-        }
     } catch {
-        Write-Warn "libfreenect2 with CUDA did not build ($($_.Exception.Message)). Using the vcpkg libfreenect2 (OpenGL pipeline). OnlyKinect's own CUDA code is not affected."
+        Write-Warn "libfreenect2 with CUDA did not build ($($_.Exception.Message)). Building it without CUDA (OpenGL / CPU pipeline). OnlyKinect's own CUDA code is not affected."
     }
+}
+if (-not $Freenect2Root) {
+    Write-Step 'Building libfreenect2 (Kinect V2)'
+    $Freenect2Root = Build-Freenect2 $false
 }
 
 $Freenect1Root = $null
