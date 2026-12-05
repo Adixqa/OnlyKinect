@@ -250,7 +250,7 @@ $Toolchain = ToCMakePath (Join-Path $Vcpkg 'scripts\buildsystems\vcpkg.cmake')
 Write-Step 'Installing libusb, SDL2, libjpeg-turbo (with TurboJPEG), glfw3 and zlib with vcpkg (the first time this takes a while)'
 # vcpkg has no libfreenect2 port, so libfreenect2 is built from source below, against these libraries.
 $packages = @('libusb', 'sdl2', 'libjpeg-turbo[turbojpeg]', 'glfw3', 'zlib') | ForEach-Object { "$($_):$Triplet" }
-Invoke-Native $VcpkgExe (@('install', '--clean-after-build') + $packages)
+Invoke-Native $VcpkgExe (@('install', '--recurse', '--clean-after-build') + $packages)
 
 function Build-Freenect2([bool]$WithCuda) {
     $f2Src = Join-Path $Deps 'libfreenect2'
@@ -332,6 +332,9 @@ if (-not $NoV1) {
             "-DCMAKE_TOOLCHAIN_FILE=$Toolchain", "-DVCPKG_TARGET_TRIPLET=$Triplet",
             "-DLIBUSB_1_INCLUDE_DIR=$(ToCMakePath (Join-Path $VcpkgInstalled 'include\libusb-1.0'))",
             "-DLIBUSB_1_LIBRARY=$(ToCMakePath (Join-Path $VcpkgInstalled 'lib\libusb-1.0.lib'))",
+            # vcpkg's pthreads is version 3 (pthreadVC3.lib); libfreenect's FindThreads only looks for pthreadVC2
+            "-DTHREADS_PTHREADS_INCLUDE_DIR=$(ToCMakePath (Join-Path $VcpkgInstalled 'include'))",
+            "-DTHREADS_PTHREADS_WIN32_LIBRARY=$(ToCMakePath (Join-Path $VcpkgInstalled 'lib\pthreadVC3.lib'))",
             '-DBUILD_EXAMPLES=OFF', '-DBUILD_FAKENECT=OFF', '-DBUILD_PYTHON3=OFF', '-DBUILD_PYTHON=OFF',
             '-DCMAKE_POLICY_VERSION_MINIMUM=3.10')
         Invoke-NativeLogged $f1Log 'cmake' $f1Args
