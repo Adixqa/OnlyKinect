@@ -472,6 +472,11 @@ void HumanoidTracker::RunTrackingAlgorithm(const DepthFrame& frame) {
                     const SkeletonEstimator::JointData& data = skeleton.joints[static_cast<size_t>(j)];
                     Humanoid::Joint joint;
                     joint.position = SkeletonEstimator::ToSdkMeters(data.position);
+                    if (data.state != Humanoid::TrackingState::NotTracked) {
+                        joint.velocity = SkeletonEstimator::ToSdkMeters(data.velocity);
+                        joint.acceleration = SkeletonEstimator::ToSdkMeters(data.acceleration);
+                        joint.speed = data.speed / 1000.0f;
+                    }
                     joint.trackingState = data.state;
                     joint.positionConfidence = data.confidence;
                     humanoid.SetJoint(type, joint);
@@ -488,6 +493,7 @@ void HumanoidTracker::RunTrackingAlgorithm(const DepthFrame& frame) {
                 const Vector3 velocity = SkeletonEstimator::ToSdkMeters(skeleton.motion.bodyVelocity);
                 humanoid.SetVelocity(velocity);
                 humanoid.SetSpeed(skeleton.motion.bodySpeed / 1000.0f);
+                humanoid.SetAcceleration(SkeletonEstimator::ToSdkMeters(skeleton.Get(Humanoid::JointType::SpineBase).acceleration));
                 break;
             }
         }

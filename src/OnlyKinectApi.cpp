@@ -78,7 +78,7 @@ struct OkTracker {
 };
 
 namespace {
-    const char* kVersion = "2.1.3";
+    const char* kVersion = "2.1.4";
 
     thread_local std::string lastError;
     thread_local bool failedInThisCall = false;
@@ -141,6 +141,14 @@ namespace {
             dst.pixelX = src.pixelX; dst.pixelY = src.pixelY;
             dst.confidence = src.confidence;
             dst.state = SkeletonEstimator::IsEstimated(static_cast<Humanoid::JointType>(j)) ? ConvertState(src.state) : OK_TRACKING_NOT_TRACKED;
+            if (dst.state != OK_TRACKING_NOT_TRACKED) {
+                //velocity and acceleration are vectors: same axis flip as the position, mm -> m
+                const Vector3 vel = SkeletonEstimator::ToSdkMeters(src.velocity);
+                const Vector3 acc = SkeletonEstimator::ToSdkMeters(src.acceleration);
+                dst.velocity = { vel.x, vel.y, vel.z };
+                dst.acceleration = { acc.x, acc.y, acc.z };
+                dst.speed = src.speed / 1000.0f;
+            }
         }
     }
 

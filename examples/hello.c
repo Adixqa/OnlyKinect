@@ -48,8 +48,9 @@ int main(void) {
         for (int i = 0; i < n; ++i) {
             const OkSkeleton* s = &skeletons[i];
             const OkJoint* head = &s->joints[OK_JOINT_HEAD];
-            printf("person %d  head (%.2f, %.2f, %.2f) m  hands: left %s %.0f%%, right %s %.0f%%\n",
-                   s->personId, head->x, head->y, head->z,
+            const OkJoint* hand = &s->joints[OK_JOINT_HAND_RIGHT];
+            printf("person %d  head (%.2f, %.2f, %.2f) m  right hand %.2f m/s  hands: left %s %.0f%%, right %s %.0f%%\n",
+                   s->personId, head->x, head->y, head->z, hand->speed,
                    okHand_GetStateName(s->leftHand.state), s->leftHand.confidence * 100.0f,
                    okHand_GetStateName(s->rightHand.state), s->rightHand.confidence * 100.0f);
         }

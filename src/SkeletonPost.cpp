@@ -42,6 +42,13 @@ namespace {
     inline OkVec3 Pos(const OkJoint& j) { return { j.x, j.y, j.z }; }
     inline void SetPos(OkJoint& j, const OkVec3& p) { j.x = p.x; j.y = p.y; j.z = p.z; }
     inline bool Present(const OkJoint& j) { return j.state != OK_TRACKING_NOT_TRACKED; }
+    inline void ClearMotion(OkJoint& j) { j.velocity = { 0, 0, 0 }; j.acceleration = { 0, 0, 0 }; j.speed = 0.0f; }
+    //same threshold as SkeletonEstimator::Settings::walkingSpeedMm (350 mm/s)
+    const float kWalkingSpeed = 0.35f;
+    //joint speed is always the length of the velocity that is handed out, after anchor and freeze
+    void UpdateSpeeds(OkSkeleton& s) {
+        for (OkJoint& j : s.joints) j.speed = Present(j) ? Len(j.velocity) : 0.0f;
+    }
 
     struct Frame { OkVec3 origin{}, ex{}, ey{}, ez{}; };
     bool TorsoFrame(const OkSkeleton& s, Frame& f) {
@@ -166,6 +173,8 @@ void SkeletonPost::Apply(OkSkeleton& s, uint64_t frameNumber) {
         const OkJoint& baseJoint = s.joints[OK_JOINT_SPINE_BASE];
         if (Present(baseJoint)) {
             const OkVec3 root = Pos(baseJoint);
+            const OkVec3 rootVelocity = baseJoint.velocity;
+            const OkVec3 rootAcceleration = baseJoint.acceleration;
             if (!rt.anchorCaptured) {
                 rt.anchorPosition = rules.anchorExplicit ? rules.anchorPosition : root;
                 rt.anchorCaptured = true;
@@ -184,6 +193,18 @@ void SkeletonPost::Apply(OkSkeleton& s, uint64_t frameNumber) {
                 (flags & OK_ANCHOR_X) ? rt.anchorPosition.x : root.x,
                 (flags & OK_ANCHOR_Y) ? rt.anchorPosition.y : root.y,
                 (flags & OK_ANCHOR_Z) ? rt.anchorPosition.z : root.z };
+            //motion of an anchored joint = motion relative to the spine base (turned like the position), plus whatever the
+            //spine base still does on the axes that are NOT anchored. The turn rate of the yaw correction is not added.
+            const OkVec3 rootKept = { (flags & OK_ANCHOR_X) ? 0.0f : 1.0f, (flags & OK_ANCHOR_Y) ? 0.0f : 1.0f, (flags & OK_ANCHOR_Z) ? 0.0f : 1.0f };
+            auto rebase = [&](const OkVec3& value, const OkVec3& rootValue) {
+                OkVec3 d = Sub(value, rootValue);
+                if (flags & OK_ANCHOR_YAW) {
+                    const float x = d.x * cosA + d.z * sinA;
+                    const float z = -d.x * sinA + d.z * cosA;
+                    d.x = x; d.z = z;
+                }
+                return Add(d, { rootValue.x * rootKept.x, rootValue.y * rootKept.y, rootValue.z * rootKept.z });
+            };
             for (OkJoint& j : s.joints) {
                 OkVec3 d = Sub(Pos(j), root);
                 if (flags & OK_ANCHOR_YAW) {
@@ -192,17 +213,33 @@ void SkeletonPost::Apply(OkSkeleton& s, uint64_t frameNumber) {
                     d.x = x; d.z = z;
                 }
                 SetPos(j, Add(target, d));
+                if (Present(j)) {
+                    j.velocity = rebase(j.velocity, rootVelocity);
+                    j.acceleration = rebase(j.acceleration, rootAcceleration);
+                } else {
+                    ClearMotion(j);
+                }
+            }
+            //the body itself: only what is not anchored is left of its velocity
+            s.velocity = { s.velocity.x * rootKept.x, s.velocity.y * rootKept.y, s.velocity.z * rootKept.z };
+            if (flags & (OK_ANCHOR_X | OK_ANCHOR_Z)) {
+                s.speedMetersPerSecond = std::sqrt(s.velocity.x * s.velocity.x + s.velocity.z * s.velocity.z);
+                if (s.speedMetersPerSecond <= kWalkingSpeed) s.walking = 0;
             }
             s.anchored = 1;
         }
     }
     for (OkJoint& j : s.joints) j.frozen = 0;
     const uint32_t frozen = rules.frozenJoints;
-    if (frozen == 0) { rt.capturedJoints = 0; return; }
+    if (frozen == 0) { rt.capturedJoints = 0; UpdateSpeeds(s); return; }
 
     Frame torso{};
     const bool torsoOk = TorsoFrame(s, torso);
     const bool follow = (rules.freezeFlags & OK_FREEZE_FOLLOW_TORSO) != 0 && torsoOk;
+    //a frozen joint stands still; one that follows the torso moves with the spine base (turning of the torso is not added)
+    const OkJoint& torsoBase = s.joints[OK_JOINT_SPINE_BASE];
+    const OkVec3 followVelocity = (follow && Present(torsoBase)) ? torsoBase.velocity : OkVec3{ 0, 0, 0 };
+    const OkVec3 followAcceleration = (follow && Present(torsoBase)) ? torsoBase.acceleration : OkVec3{ 0, 0, 0 };
     for (int j = 0; j < OK_JOINT_COUNT; ++j) {
         if (!(frozen & Bit(j)) || (rt.capturedJoints & Bit(j))) continue;
         if (!Present(s.joints[j])) continue;
@@ -223,9 +260,12 @@ void SkeletonPost::Apply(OkSkeleton& s, uint64_t frameNumber) {
         out.confidence = snap.confidence;
         out.state = snap.state;
         out.frozen = 1;
+        out.velocity = followVelocity;
+        out.acceleration = followAcceleration;
     }
     if ((frozen & Bit(OK_JOINT_HAND_LEFT)) && (rt.capturedJoints & Bit(OK_JOINT_HAND_LEFT))) s.leftHand = rt.leftHand;
     if ((frozen & Bit(OK_JOINT_HAND_RIGHT)) && (rt.capturedJoints & Bit(OK_JOINT_HAND_RIGHT))) s.rightHand = rt.rightHand;
+    UpdateSpeeds(s);
 }
 
 }

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define OK_API_VERSION 3
+#define OK_API_VERSION 4
 #define OK_JOINT_COUNT 25
 #define OK_BONE_COUNT 22
 #define OK_MAX_PERSON_ID 63
@@ -133,6 +133,9 @@ typedef struct OkJoint {
     float confidence;
     int32_t state;
     int32_t frozen;
+    OkVec3 velocity;                //m/s, same axes as x, y, z. 0 for a joint that is not tracked
+    OkVec3 acceleration;            //m/s^2, same axes
+    float speed;                    //length of velocity, m/s
 } OkJoint;
 
 typedef struct OkSkeleton {

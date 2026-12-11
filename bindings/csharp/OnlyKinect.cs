@@ -109,9 +109,18 @@ namespace OnlyKinect {
         public float confidence;
         public int state;
         public int frozen;
+        public OkVec3 velocity;
+        public OkVec3 acceleration;
+        public float speed;
         public OkTrackingState State { get { return (OkTrackingState)state; } }
         public bool IsFrozen { get { return frozen != 0; } }
         public OkVec3 Position { get { return new OkVec3(x, y, z); } }
+
+        public OkVec3 Velocity { get { return velocity; } }
+
+        public OkVec3 Acceleration { get { return acceleration; } }
+
+        public float Speed { get { return speed; } }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -209,6 +218,7 @@ namespace OnlyKinect {
         public const int JointCount = 25;
         public const int BoneCount = 22;
         public const int MaxPersonId = 63;
+        public const int ExpectedApiVersion = 4;
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void OkLogCallback(int level, IntPtr message, IntPtr user);
@@ -435,6 +445,9 @@ namespace OnlyKinect {
         readonly Dictionary<IntPtr, KinectDevice> devices = new Dictionary<IntPtr, KinectDevice>();
 
         public KinectDeviceList() {
+            int version = Native.okLibrary_GetApiVersion();
+            if (version != Native.ExpectedApiVersion)
+                throw new InvalidOperationException("onlykinect native library has API version " + version + ", this binding needs " + Native.ExpectedApiVersion + ". Rebuild or replace the library.");
             IntPtr list;
             Native.Check(Native.okDeviceList_Create(out list));
             handle = list;

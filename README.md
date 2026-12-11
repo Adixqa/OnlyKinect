@@ -114,6 +114,12 @@ people (the info says where it starts in the full picture). A PNG of selected pe
 - A joint's pixel position always describes where the real joint is in the depth image, anchored or frozen.
 - A filter can be attached to a tracker, or applied to any skeleton (`Apply`).
 
+**Joint motion** - every `OkJoint` carries `velocity` (m/s), `acceleration` (m/s^2) and `speed` (m/s), in the same axes as `x, y, z`
+(C#: `Velocity`, `Acceleration`, `Speed`; C++ `Humanoid::Joint` has the same three). They are 0 for a joint that is not tracked, so check `state`.
+The skeleton filter keeps them consistent with the positions: with an anchor a joint's motion is relative to the spine base (plus what the
+base still does on the axes that are not anchored), a frozen joint has 0 (or the spine base's motion with `FollowTorso`). `OkSkeleton.velocity`
+and `speedMetersPerSecond` describe the whole body. Thumbs are not estimated, so their motion is always 0.
+
 **Hand state** - Open / Closed / Unknown with a confidence for the first two (0 for Unknown). It comes from the depth picture
 around the hand, with the color picture as a helper (skin color learned from the face, sleeves recognised). A hand that cannot
 be judged (too far, merged with the body, cut off) is reported as Unknown.

@@ -42,8 +42,8 @@ class Quickstart {
                             OkJoint head = skeleton.GetJoint(OkJointType.Head);
                             OkJoint hand = skeleton.GetJoint(OkJointType.HandRight);
                             float elbow = OnlyKinectLibrary.GetAngle(skeleton.GetJoint(OkJointType.ShoulderRight), skeleton.GetJoint(OkJointType.ElbowRight), hand);
-                            Console.WriteLine(string.Format("person {0}: head {1:F2} {2:F2} {3:F2} m, right elbow {4:F0} deg, right hand {5} {6:P0}",
-                                skeleton.personId, head.x, head.y, head.z, elbow, skeleton.rightHand.State, skeleton.rightHand.confidence));
+                            Console.WriteLine(string.Format("person {0}: head {1:F2} {2:F2} {3:F2} m, right elbow {4:F0} deg, right hand {5} {6:P0}, right hand speed {7:F2} m/s",
+                                skeleton.personId, head.x, head.y, head.z, elbow, skeleton.rightHand.State, skeleton.rightHand.confidence, hand.Speed));
                         }
 
                         if (!photoTaken && frame.ClosestPersonId >= 0) {

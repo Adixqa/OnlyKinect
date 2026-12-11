@@ -82,6 +82,10 @@ public:
         Vector3 position;
         Quaternion rotation;
 
+        Vector3 velocity;           //m/s, same axes as position
+        Vector3 acceleration;       //m/s^2, same axes as position
+        float speed = 0.0f;         //length of velocity, m/s
+
         TrackingState trackingState = TrackingState::NotTracked;
 
         float positionConfidence = 0.0f;
