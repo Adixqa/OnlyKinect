@@ -27,10 +27,8 @@ OnlyKinect is compiled **against** the Kinect libraries on your machine:
   against a libfreenect2 without CUDA, or add `-DONLYKINECT_V2_CUDA=OFF`.
 - CMake prints what it found: `Kinect V2 depth pipelines in this library: CPU, OpenGL, CUDA`.
 
-What was actually run while writing this: the Linux build with the Kinect **V1** backend (libfreenect), the C / C++ / C# examples
-up to "no Kinect found", and the test suites with pushed frames. Everything about Kinect V2, CUDA / OpenCL / OpenGL, Windows and
-macOS below, the Metal backend and the three installer scripts (apart from their Linux start-up, option parsing and fall-back path) is from
-the libfreenect2 documentation and this project's CMake file and was **not run** (no Windows, macOS or NVIDIA machine was available).
+What was actually tested: Kinect V1 on Windows and Linux, Kinect V2 on Windows and Linux. CPU, OpenCL, OpenGL and CUDA.
+MacOS is unverified at the moment.
 
 Common options (all platforms)
 
