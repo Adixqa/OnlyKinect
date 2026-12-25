@@ -56,6 +56,10 @@ class KinectDevice {
 
         KinectDevice();
         KinectDevice(int id, KinectType type, std::string serial = "None");
+#if ONLYKINECT_HAS_V2
+        KinectDevice(int id, KinectType type, std::string serial,
+                     std::shared_ptr<libfreenect2::Freenect2> sharedContext);
+#endif
 
         KinectDevice(const KinectDevice&) = delete;
         KinectDevice& operator=(const KinectDevice&) = delete;
@@ -137,7 +141,7 @@ class KinectDevice {
         freenect_context* contextV1 = nullptr;
         freenect_device* deviceV1 = nullptr;
 
-        libfreenect2::Freenect2* freenect2V2 = nullptr;
+        std::shared_ptr<libfreenect2::Freenect2> freenect2V2;
         libfreenect2::Freenect2Device* deviceV2 = nullptr;
 
         double lastKnownAngle = 0.0;
