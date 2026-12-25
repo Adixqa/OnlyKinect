@@ -235,7 +235,9 @@ bool KinectDevice::InitV2() {
             return true;
         }
 
-        delete candidate;
+        // libfreenect2 takes ownership of the pipeline and deletes it on every
+        // failed open (and when the device is later destroyed). Do not delete
+        // it here as well.
         return false;
     };
 
