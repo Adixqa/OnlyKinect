@@ -250,9 +250,9 @@ bool ParseOptions(int argc, char** argv, Options& options, std::string& error) {
     return true;
 }
 
-const OkSkeleton* FindSkeleton(const std::vector<OkSkeleton>& skeletons, int id) {
-    for (const OkSkeleton& skeleton : skeletons) {
-        if (skeleton.personId == id) return &skeleton;
+const OkSkeleton* FindSkeleton(const OkSkeleton* skeletons, int count, int id) {
+    for (int i = 0; i < count; ++i) {
+        if (skeletons[i].personId == id) return &skeletons[i];
     }
     return nullptr;
 }
@@ -263,17 +263,17 @@ float DistanceFromSensor(const OkSkeleton& skeleton) {
     return std::numeric_limits<float>::infinity();
 }
 
-const OkSkeleton* NearestSkeleton(const std::vector<OkSkeleton>& skeletons) {
+const OkSkeleton* NearestSkeleton(const OkSkeleton* skeletons, int count) {
     const OkSkeleton* best = nullptr;
     float bestDistance = std::numeric_limits<float>::infinity();
-    for (const OkSkeleton& skeleton : skeletons) {
-        const float distance = DistanceFromSensor(skeleton);
+    for (int i = 0; i < count; ++i) {
+        const float distance = DistanceFromSensor(skeletons[i]);
         if (distance < bestDistance) {
             bestDistance = distance;
-            best = &skeleton;
+            best = &skeletons[i];
         }
     }
-    if (!best && !skeletons.empty()) best = &skeletons.front();
+    if (!best && count > 0) best = &skeletons[0];
     return best;
 }
 
@@ -389,6 +389,9 @@ int main(int argc, char** argv) {
     std::chrono::steady_clock::time_point lastErrorLog{};
     std::chrono::steady_clock::time_point lastStatus = std::chrono::steady_clock::now();
     const std::chrono::steady_clock::time_point started = lastStatus;
+    // Keep the capacity fixed: an early frame often has zero skeletons, and
+    // resizing this buffer down to that count would make every later
+    // okFrame_GetSkeletons call copy nothing into a zero-capacity buffer.
     std::vector<OkSkeleton> skeletons(64);
 
     while (!gStopRequested) {
@@ -405,13 +408,12 @@ int main(int argc, char** argv) {
         int count = okFrame_GetSkeletons(frame, skeletons.data(), static_cast<int>(skeletons.size()));
         if (count < 0) count = 0;
         if (count > static_cast<int>(skeletons.size())) count = static_cast<int>(skeletons.size());
-        skeletons.resize(static_cast<std::size_t>(count));
 
         const OkSkeleton* chosen = nullptr;
         if (options.person >= 0) {
-            chosen = FindSkeleton(skeletons, options.person);
+            chosen = FindSkeleton(skeletons.data(), count, options.person);
         } else if (currentPerson >= 0) {
-            chosen = FindSkeleton(skeletons, currentPerson);
+            chosen = FindSkeleton(skeletons.data(), count, currentPerson);
             if (chosen) {
                 missingFrames = 0;
             } else {
@@ -424,7 +426,7 @@ int main(int argc, char** argv) {
             }
         }
         if (!chosen && options.person < 0 && currentPerson == -1) {
-            chosen = NearestSkeleton(skeletons);
+            chosen = NearestSkeleton(skeletons.data(), count);
             if (chosen) {
                 currentPerson = chosen->personId;
                 missingFrames = 0;
