@@ -191,6 +191,9 @@ unsigned KinectDevice::AvailablePipelines() {
 #if defined(ONLYKINECT_PIPELINE_CUDA)
     mask |= 1u << static_cast<int>(DepthPipeline::Cuda);
 #endif
+#if defined(ONLYKINECT_PIPELINE_METAL)
+    mask |= 1u << static_cast<int>(DepthPipeline::Metal);
+#endif
     return mask;
 }
 
@@ -207,6 +210,7 @@ bool KinectDevice::InitV2() {
         if (name == "cuda") wanted = DepthPipeline::Cuda;
         else if (name == "gl") wanted = DepthPipeline::OpenGL;
         else if (name == "cl") wanted = DepthPipeline::OpenCL;
+        else if (name == "metal") wanted = DepthPipeline::Metal;
         else if (name == "cpu") wanted = DepthPipeline::Cpu;
     }
 
@@ -250,6 +254,9 @@ bool KinectDevice::InitV2() {
 #if defined(ONLYKINECT_PIPELINE_OPENCL)
             case DepthPipeline::OpenCL: return tryOpen(new libfreenect2::OpenCLPacketPipeline(), kind);
 #endif
+#if defined(ONLYKINECT_PIPELINE_METAL)
+            case DepthPipeline::Metal: return tryOpen(new libfreenect2::MetalPacketPipeline(), kind);
+#endif
             case DepthPipeline::Cpu: return tryOpen(new libfreenect2::CpuPacketPipeline(), kind);
             default: return false;
         }
@@ -260,7 +267,7 @@ bool KinectDevice::InitV2() {
         OK_LOG << "Kinect V2 " << PipelineName(wanted) << " pipeline is not available in this build or failed, using the CPU." << std::endl;
         if (wanted != DepthPipeline::Cpu && open(DepthPipeline::Cpu)) return true;
     } else {
-        const DepthPipeline order[] = { DepthPipeline::Cuda, DepthPipeline::OpenGL, DepthPipeline::OpenCL, DepthPipeline::Cpu };
+        const DepthPipeline order[] = { DepthPipeline::Cuda, DepthPipeline::Metal, DepthPipeline::OpenGL, DepthPipeline::OpenCL, DepthPipeline::Cpu };
         for (DepthPipeline kind : order) {
             if (open(kind)) return true;
         }
@@ -286,6 +293,7 @@ const char* KinectDevice::PipelineName(DepthPipeline pipeline) {
         case DepthPipeline::OpenGL: return "OpenGL";
         case DepthPipeline::OpenCL: return "OpenCL";
         case DepthPipeline::Cuda: return "CUDA";
+        case DepthPipeline::Metal: return "Metal";
         default: return "Auto";
     }
 }
