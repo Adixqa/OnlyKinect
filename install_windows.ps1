@@ -396,7 +396,7 @@ if ($UsedCuda -eq 'OFF') { Build-OnlyKinect 'OFF' 'OFF' }
 Write-Step "Collecting the result in $Dist"
 if (Test-Path $Dist) { Remove-Item -Recurse -Force $Dist }
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
-foreach ($pattern in @('onlykinect*.dll', 'onlykinect*.lib', 'OnlyKinect.exe', 'okreplay.exe', 'hello.exe', 'classes_demo.exe', '*.dll')) {
+foreach ($pattern in @('onlykinect*.dll', 'onlykinect*.lib', 'OnlyKinect.exe', 'onlykinect_osc.exe', 'okreplay.exe', 'hello.exe', 'classes_demo.exe', '*.dll')) {
     Get-ChildItem -Path $Build -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
         Copy-Item -Force $_.FullName $Dist
     }
@@ -427,6 +427,7 @@ Write-Host ''
 Write-Host "  Result:        $Dist"
 Write-Host '  Library:       onlykinect.dll + onlykinect.lib   (C header: include\OnlyKinect.h, C# wrapper: bindings\csharp\OnlyKinect.cs)'
 Write-Host "  Preview app:   $previewApp"
+Write-Host '  OSC bridge:    onlykinect_osc.exe   (VRChat OSC Trackers; see VRCHAT_QUEST.md)'
 Write-Host "  Kinect V1:     $v1Text"
 Write-Host "  Kinect V2:     yes (libfreenect2 CUDA pipeline: $f2CudaText)"
 Write-Host "  OnlyKinect GPU code (CUDA): $UsedCuda   (architectures: $CudaArchitectures)"

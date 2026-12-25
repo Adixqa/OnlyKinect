@@ -9,7 +9,7 @@ One script per platform. Each one installs what is missing, builds the Kinect li
 | --- | --- | --- | --- |
 | Linux (apt / dnf / pacman) | `./install_linux.sh` | CUDA, when `nvcc` is there (it installs the toolkit if an NVIDIA GPU is found) | libfreenect and libfreenect2 built from source (libfreenect2 with its CUDA pipeline when possible) |
 | Windows 10 / 11 x64 | `install_windows.bat` or `powershell -ExecutionPolicy Bypass -File install_windows.ps1` (first time as administrator) | CUDA, when the toolkit is there (winget installs it if an NVIDIA GPU is found) | vcpkg (libusb, SDL2, libjpeg-turbo, GLFW), libfreenect2 and libfreenect built from source |
-| macOS (Apple Silicon / Intel) | `./install_macos.sh` | Metal (macOS has no CUDA) | Homebrew, bundled into `dist/` with dylibbundler |
+| macOS (Apple Silicon / Intel) | `./install_macos.sh` | Metal (macOS has no CUDA) | Homebrew for tools, `libusb`, `glfw`, `jpeg-turbo`, `sdl2` and Kinect V1 `libfreenect`; **Kinect V2 `libfreenect2` is built from source into `.deps/`** because it is not in Homebrew core |
 
 Options: `--cuda=auto|on|off` (Linux) / `-Cuda Auto|On|Off` (Windows), `--metal=auto|on|off` (macOS), `--no-v1`, `--clean`, `--help`. All of them fall back
 step by step: CUDA / Metal fails -> the CPU build (same results), libfreenect fails -> the Kinect V2 only. Nothing is installed outside the project folder except
@@ -42,6 +42,8 @@ Common options (all platforms)
 | `-DONLYKINECT_BUILD_STATIC=ON` | also a static library with the C++ classes |
 | `-DONLYKINECT_BUILD_EXAMPLES=ON` | `examples/hello.c` and (with static) `examples/cpp/ClassesDemo.cpp` |
 | `-DONLYKINECT_BUILD_TEST_APP=OFF` | skip the SDL2 preview program |
+| `-DONLYKINECT_BUILD_OSC=OFF` | skip `onlykinect_osc`, the headless VRChat OSC Trackers sender (built by default) |
+| `-DONLYKINECT_BUILD_TESTS=OFF` | skip the OSC encoder/mapper tests (`ctest --test-dir build --output-on-failure`) |
 
 ## Linux (Ubuntu, Pop!_OS, Debian)
 
@@ -114,10 +116,33 @@ CUDA does not exist on macOS, so the Kinect V2 depth pipeline is the CPU one or 
 OnlyKinect's own GPU code has a macOS version written for **Metal** (`src/MetalAccel.mm`), which CMake builds by default (`-DONLYKINECT_METAL=AUTO`).
 
 ```bash
-brew install cmake pkg-config libusb glfw jpeg-turbo sdl2 libfreenect libfreenect2
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release          # Homebrew's prefix is found automatically; else set LIBFREENECT2_ROOT
-cmake --build build -j
+brew install cmake ninja pkg-config libusb glfw jpeg-turbo sdl2 libfreenect
 ```
+
+**`libfreenect2` is not available in Homebrew.** The installer script and docs used to say `brew install libfreenect2`, but that formula is not in `homebrew/core` (a 2016 proposal was never merged). Homebrew's `libfreenect` is the Kinect **V1** driver only. Build V2 from source. The easiest route is `./install_macos.sh`: it uses an existing `LIBFREENECT2_ROOT` if you set one, otherwise a checkout at `../libfreenect2` (or `LIBFREENECT2_SOURCE`), otherwise it clones upstream into `.deps/libfreenect2-src`, builds it, and installs it into `.deps/libfreenect2`. The OSC sender is then built automatically.
+
+To do the same by hand with the upstream checkout next to this project:
+
+```bash
+# from the OnlyKinect directory; adjust CMAKE_PREFIX_PATH if brew --prefix differs
+cmake -S ../libfreenect2 -B .deps/libfreenect2-build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
+  -DCMAKE_INSTALL_PREFIX="$PWD/.deps/libfreenect2" \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DDEPENDS_DIR=false \
+  -DBUILD_EXAMPLES=OFF -DBUILD_OPENNI2_DRIVER=OFF -DENABLE_CXX11=ON \
+  -DENABLE_CUDA=OFF -DENABLE_OPENCL=OFF -DENABLE_OPENGL=OFF -DENABLE_VAAPI=OFF -DENABLE_TEGRAJPEG=OFF
+cmake --build .deps/libfreenect2-build -j
+cmake --install .deps/libfreenect2-build
+
+cmake -S . -B build-v2 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
+  -DLIBFREENECT2_ROOT="$PWD/.deps/libfreenect2" -DONLYKINECT_ENABLE_V1=OFF \
+  -DONLYKINECT_BUILD_TEST_APP=OFF
+cmake --build build-v2 --target onlykinect onlykinect_osc -j
+ctest --test-dir build-v2 --output-on-failure
+```
+
+The upstream 2020 tree configures with CMake 4 here because of `CMAKE_POLICY_VERSION_MINIMUM=3.5`, and builds its CPU depth pipeline plus VideoToolbox JPEG decoding. Its macOS/Apple Silicon runtime support is less current than the maintained forks: [`stosumarte/libfreenect2`](https://github.com/stosumarte/libfreenect2/tree/metal) (the library behind FreenectTD) and [`hbmartin/libfreenect2-metal`](https://github.com/hbmartin/libfreenect2-metal) add a Metal depth pipeline. OnlyKinect does not yet instantiate `MetalPacketPipeline`, so passing one of those as `LIBFREENECT2_ROOT` currently still selects the CPU pipeline. Modern Apple Silicon runtime behavior has not been verified here on hardware.
 
 The result is `build/libonlykinect.dylib` (run path `@loader_path`). Build for the architecture you run (arm64 or x86_64) and
 use libraries of the same one. Prefer the OpenCL or OpenGL pipeline if it works on your Mac (the CPU one is the slowest); pick it

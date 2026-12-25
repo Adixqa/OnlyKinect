@@ -28,6 +28,18 @@ order in which you destroy things does not matter.
 Per platform (Linux, Windows, macOS), with and without CUDA (macOS: Metal), check **`BUILDING.md`**.
 Quickest way: run `install_linux.sh`, `install_windows.bat` or `install_macos.sh`. It pulls every library that is needed and leaves ready binaries in `dist/`.
 
+## VRChat on Quest 3 (OSC Trackers)
+
+`onlykinect_osc` is a headless sender built from this repository alongside the library and preview app. It turns the tracked skeleton into VRChat's OSC Trackers messages and sends them over UDP to VRChat running standalone on a Quest 3. No PCVR streaming is involved: the PC only runs OnlyKinect with the Kinect attached.
+
+```bash
+./build-v2/onlykinect_osc --target <quest-ip>
+```
+
+It sends hip, feet, knees, chest, elbows and the head alignment reference by default. See **`VRCHAT_QUEST.md`** for building on macOS, enabling OSC on the Quest, calibration, tracker selection, tuning and troubleshooting. The sender is tracking data only; it does not send avatar parameters or input commands.
+
+The OSC encoder, tracker mapping and UDP sender have unit tests (`osc_tests`, enabled by default with `-DONLYKINECT_BUILD_TESTS=ON`).
+
 ## Usage (C)
 
 ```c

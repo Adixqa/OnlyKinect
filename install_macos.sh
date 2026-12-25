@@ -5,6 +5,10 @@
 #   --universal    build arm64 + x86_64 (only if the Homebrew libraries are universal too, which they usually are not)
 #   --no-bundle    do not copy the Homebrew libraries into dist/ (the result then needs Homebrew on the machine that runs it)
 #   --clean        delete ./build ./dist first
+#
+# libfreenect2 (Kinect V2) is NOT a Homebrew core formula. Unless LIBFREENECT2_ROOT points at an existing
+# install, this script builds it from source into .deps/ (set LIBFREENECT2_SOURCE to use a local checkout;
+# ../libfreenect2 next to this project is picked up automatically).
 
 set -euo pipefail
 
@@ -68,11 +72,52 @@ PREFIX="$("$BREW" --prefix)"
 
 log "Installing libraries with Homebrew"
 "$BREW" update >/dev/null || warn "brew update failed, continuing"
-"$BREW" install cmake ninja pkg-config libusb glfw jpeg-turbo sdl2 libfreenect libfreenect2
+"$BREW" install cmake ninja pkg-config libusb glfw jpeg-turbo sdl2 libfreenect
 if [ "$BUNDLE" -eq 1 ]; then "$BREW" install dylibbundler; fi
 
 LIBFREENECT_ROOT="$("$BREW" --prefix libfreenect)"
-LIBFREENECT2_ROOT="$("$BREW" --prefix libfreenect2)"
+
+# Homebrew core only has libfreenect (Kinect V1). libfreenect2 was proposed in 2016 but never merged, so build it ourselves.
+LIBFREENECT2_ROOT="${LIBFREENECT2_ROOT:-}"
+if [ -n "$LIBFREENECT2_ROOT" ] && [ ! -f "$LIBFREENECT2_ROOT/include/libfreenect2/libfreenect2.hpp" ]; then
+    warn "LIBFREENECT2_ROOT=$LIBFREENECT2_ROOT does not contain libfreenect2; building a local copy instead"
+    LIBFREENECT2_ROOT=""
+fi
+if [ -z "$LIBFREENECT2_ROOT" ]; then
+    FREENECT2_SOURCE="${LIBFREENECT2_SOURCE:-}"
+    if [ -z "$FREENECT2_SOURCE" ] && [ -f "$ROOT/../libfreenect2/CMakeLists.txt" ]; then
+        FREENECT2_SOURCE="$ROOT/../libfreenect2"
+    fi
+    if [ -z "$FREENECT2_SOURCE" ]; then
+        FREENECT2_SOURCE="$ROOT/.deps/libfreenect2-src"
+        if [ ! -f "$FREENECT2_SOURCE/CMakeLists.txt" ]; then
+            log "libfreenect2 is not in Homebrew: cloning upstream source into $FREENECT2_SOURCE"
+            mkdir -p "$ROOT/.deps"
+            git clone --depth 1 https://github.com/OpenKinect/libfreenect2.git "$FREENECT2_SOURCE" || die "Could not clone libfreenect2. Clone it manually and set LIBFREENECT2_SOURCE."
+        fi
+    fi
+    if [ ! -f "$FREENECT2_SOURCE/CMakeLists.txt" ]; then
+        die "LIBFREENECT2_SOURCE=$FREENECT2_SOURCE is not a libfreenect2 checkout (CMakeLists.txt missing)"
+    fi
+    FREENECT2_BUILD="$ROOT/.deps/libfreenect2-build"
+    FREENECT2_PREFIX="$ROOT/.deps/libfreenect2"
+    log "Building libfreenect2 from source (CPU depth pipeline): $FREENECT2_SOURCE"
+    mkdir -p "$ROOT/.deps"
+    # CMAKE_POLICY_VERSION_MINIMUM lets the upstream 2020 CMakeLists configure with CMake 4.x; ignored by older CMake.
+    cmake -S "$FREENECT2_SOURCE" -B "$FREENECT2_BUILD" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="$FREENECT2_PREFIX" \
+        -DCMAKE_PREFIX_PATH="$PREFIX" \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+        -DDEPENDS_DIR=false \
+        -DBUILD_EXAMPLES=OFF -DBUILD_OPENNI2_DRIVER=OFF \
+        -DENABLE_CXX11=ON \
+        -DENABLE_CUDA=OFF -DENABLE_OPENCL=OFF -DENABLE_OPENGL=OFF -DENABLE_VAAPI=OFF -DENABLE_TEGRAJPEG=OFF \
+        || die "libfreenect2 configure failed. Clone a working libfreenect2 checkout and rerun with LIBFREENECT2_SOURCE=/path/to/libfreenect2 ./install_macos.sh"
+    cmake --build "$FREENECT2_BUILD" -j "$JOBS" || die "libfreenect2 build failed, see the messages above"
+    cmake --install "$FREENECT2_BUILD" || die "libfreenect2 install failed"
+    LIBFREENECT2_ROOT="$FREENECT2_PREFIX"
+fi
 
 build_onlykinect() {
     local metal="$1"
@@ -106,7 +151,7 @@ log "Collecting the result in $DIST"
 rm -rf "$DIST"
 mkdir -p "$DIST/include" "$DIST/bindings/csharp"
 cp -a "$BUILD"/libonlykinect*.dylib "$DIST"/
-for exe in OnlyKinect okreplay hello classes_demo; do
+for exe in OnlyKinect onlykinect_osc okreplay hello classes_demo; do
     if [ -x "$BUILD/$exe" ]; then cp -a "$BUILD/$exe" "$DIST"/; fi
 done
 cp "$ROOT/include/OnlyKinect.h" "$DIST/include/"
@@ -116,7 +161,7 @@ if [ -d "$ROOT/examples" ]; then cp -r "$ROOT/examples" "$DIST/"; fi
 if [ "$BUNDLE" -eq 1 ]; then
     log "Bundling the Homebrew libraries into $DIST/libs"
     ARGS=()
-    for file in "$DIST"/libonlykinect*.dylib "$DIST/OnlyKinect" "$DIST/okreplay" "$DIST/hello" "$DIST/classes_demo"; do
+    for file in "$DIST"/libonlykinect*.dylib "$DIST/OnlyKinect" "$DIST/onlykinect_osc" "$DIST/okreplay" "$DIST/hello" "$DIST/classes_demo"; do
         if [ -f "$file" ] && [ ! -L "$file" ]; then ARGS+=(-x "$file"); fi
     done
     dylibbundler -b -cd -of -od "${ARGS[@]}" -d "$DIST/libs" -p "@loader_path/libs/"
@@ -131,6 +176,7 @@ Done.
   Result:        $DIST
   Library:       $(basename "$(ls "$DIST"/libonlykinect*.dylib | head -n 1)")   (C header: include/OnlyKinect.h, C# wrapper: bindings/csharp/OnlyKinect.cs)
   Preview app:   $( [ -x "$DIST/OnlyKinect" ] && echo "./OnlyKinect" || echo "not built (SDL2 was not found)" )
+  OSC bridge:    $( [ -x "$DIST/onlykinect_osc" ] && echo "./onlykinect_osc  (VRChat OSC Trackers; see VRCHAT_QUEST.md)" || echo "not built" )
   GPU code:      $( [ "$USED_METAL" = ON ] && echo "Metal (macOS has no CUDA; this is its equivalent)" || echo "none, the CPU code is used" )
   Libraries:     $( [ "$BUNDLE" -eq 1 ] && echo "bundled in libs/" || echo "from Homebrew (not bundled)" )
 

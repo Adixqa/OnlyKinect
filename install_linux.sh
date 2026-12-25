@@ -254,7 +254,7 @@ log "Collecting the result in $DIST"
 rm -rf "$DIST"
 mkdir -p "$DIST"
 cp -a "$BUILD"/libonlykinect*.so* "$DIST"/
-for exe in OnlyKinect okreplay hello classes_demo; do
+for exe in OnlyKinect onlykinect_osc okreplay hello classes_demo; do
     if [ -x "$BUILD/$exe" ]; then cp -a "$BUILD/$exe" "$DIST"/; fi
 done
 find "$PREFIX" \( -name 'libfreenect*.so*' \) -exec cp -a {} "$DIST"/ \;
@@ -285,6 +285,7 @@ Done.
   Result:        $DIST
   Library:       libonlykinect.so   (C header: include/OnlyKinect.h, C# wrapper: bindings/csharp/OnlyKinect.cs)
   Preview app:   $( [ -x "$DIST/OnlyKinect" ] && echo "./OnlyKinect" || echo "not built (SDL2 was not found)" )
+  OSC bridge:    $( [ -x "$DIST/onlykinect_osc" ] && echo "./onlykinect_osc  (VRChat OSC Trackers; see VRCHAT_QUEST.md)" || echo "not built" )
   Kinect V1:     $( [ "$LIBFREENECT_OK" -eq 1 ] && echo yes || echo no )
   Kinect V2:     $( [ "$LIBFREENECT2_OK" -eq 1 ] && echo "yes (libfreenect2 CUDA pipeline: $( [ "$LIBFREENECT2_HAS_CUDA" -eq 1 ] && echo yes || echo no ))" || echo no )
   OnlyKinect GPU code (CUDA): $USED_CUDA   (architectures: $CUDA_ARCHS)

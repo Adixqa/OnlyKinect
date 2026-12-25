@@ -27,6 +27,8 @@
 #
 #   -DONLYKINECT_BUILD_LIBRARY=ON|OFF     the shared library (default ON)
 #   -DONLYKINECT_BUILD_TEST_APP=AUTO|ON|OFF   the preview program (default AUTO: when SDL2 is found)
+#   -DONLYKINECT_BUILD_OSC=ON|OFF         onlykinect_osc, the headless VRChat OSC Trackers sender (default ON)
+#   -DONLYKINECT_BUILD_TESTS=ON|OFF       unit tests for the OSC encoder and tracker mapping (default ON)
 #   -DONLYKINECT_BUILD_EXAMPLES=ON|OFF    examples/hello.c, the smallest program using the library (default OFF)
 cmake_minimum_required(VERSION 3.16)
 project(OnlyKinect VERSION 2.1.4 LANGUAGES CXX)
@@ -57,6 +59,8 @@ set_property(CACHE ONLYKINECT_METAL PROPERTY STRINGS AUTO ON OFF)
 option(ONLYKINECT_BUILD_LIBRARY "Build the shared library" ON)
 option(ONLYKINECT_BUILD_STATIC "Also build onlykinect_static for C++ programs" OFF)
 option(ONLYKINECT_BUILD_EXAMPLES "Build examples/hello.c" OFF)
+option(ONLYKINECT_BUILD_OSC "Build onlykinect_osc, the VRChat OSC Trackers sender" ON)
+option(ONLYKINECT_BUILD_TESTS "Build the OSC unit tests" ON)
 option(ONLYKINECT_TRACE "Debug: record a detailed trace of every estimator decision into the recording (trace.jsonl.gz)" OFF)
 set_property(CACHE ONLYKINECT_ENABLE_V1 PROPERTY STRINGS AUTO ON OFF)
 set_property(CACHE ONLYKINECT_ENABLE_V2 PROPERTY STRINGS AUTO ON OFF)
@@ -392,6 +396,55 @@ if(ONLYKINECT_TEST_APP_WANTED)
     endif()
 endif()
 
+#onlykinect_osc: skeleton -> VRChat OSC Trackers (standalone Quest 3 or PC VRChat).
+#It is headless and does not need SDL2. The OSC codec and mapper live in
+#src/VrchatOsc.cpp; src/OscCli.cpp only handles arguments, the Kinect and the loop.
+if(ONLYKINECT_BUILD_OSC)
+    add_executable(onlykinect_osc
+        src/OscCli.cpp
+        src/VrchatOsc.cpp
+        $<TARGET_OBJECTS:onlykinect_objects>)
+    target_include_directories(onlykinect_osc PRIVATE ${ONLYKINECT_INCLUDE_DIRS})
+    target_compile_definitions(onlykinect_osc PRIVATE
+        ONLYKINECT_HAS_V1=${ONLYKINECT_HAS_V1}
+        ONLYKINECT_HAS_V2=${ONLYKINECT_HAS_V2}
+        ${ONLYKINECT_PIPELINE_DEFINITIONS})
+    target_link_libraries(onlykinect_osc PRIVATE ${ONLYKINECT_LINK_LIBS})
+    if(WIN32)
+        target_link_libraries(onlykinect_osc PRIVATE ws2_32)
+    endif()
+    if(MSVC)
+        target_compile_options(onlykinect_osc PRIVATE /W3 /utf-8)
+        target_compile_definitions(onlykinect_osc PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    else()
+        target_compile_options(onlykinect_osc PRIVATE -Wall -Wextra)
+    endif()
+    install(TARGETS onlykinect_osc RUNTIME DESTINATION bin)
+    if(APPLE)
+        set_target_properties(onlykinect_osc PROPERTIES BUILD_RPATH "@executable_path;${ONLYKINECT_RPATH_DIRS}")
+    elseif(UNIX)
+        set_target_properties(onlykinect_osc PROPERTIES BUILD_RPATH "$ORIGIN;${ONLYKINECT_RPATH_DIRS}")
+    endif()
+endif()
+
+if(ONLYKINECT_BUILD_TESTS)
+    enable_testing()
+    add_executable(osc_tests tests/osc_tests.cpp src/VrchatOsc.cpp)
+    target_include_directories(osc_tests PRIVATE include src)
+    if(WIN32)
+        target_link_libraries(osc_tests PRIVATE ws2_32)
+    elseif(NOT APPLE)
+        target_link_libraries(osc_tests PRIVATE m)
+    endif()
+    if(MSVC)
+        target_compile_options(osc_tests PRIVATE /W3 /utf-8)
+        target_compile_definitions(osc_tests PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    else()
+        target_compile_options(osc_tests PRIVATE -Wall -Wextra)
+    endif()
+    add_test(NAME osc_tests COMMAND osc_tests)
+endif()
+
 #windows
 # libusb-1.0.dll (and glfw3.dll / turbojpeg.dll if your libfreenect2 was built with
 # them) must be there too; see WINDOWS_SETUP.md.
@@ -405,7 +458,7 @@ if(WIN32)
         endif()
     endforeach()
     list(REMOVE_DUPLICATES ONLYKINECT_DLLS)
-    foreach(target onlykinect OnlyKinect)
+    foreach(target onlykinect OnlyKinect onlykinect_osc)
         if(TARGET ${target})
             foreach(dll ${ONLYKINECT_DLLS})
                 add_custom_command(TARGET ${target} POST_BUILD
