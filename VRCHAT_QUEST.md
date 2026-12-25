@@ -147,30 +147,38 @@ Why the default yaw is 180°: OnlyKinect's SDK coordinates already use `+X` came
 
 ## Troubleshooting
 
-**`no Kinect found`**  
+**`no Kinect found`**
+
 Check USB power and cabling. Kinect V2 needs USB 3; try a USB 3 port/controller that provides enough power, preferably with external power. On Windows follow `WINDOWS_SETUP.md` for the libusbK/UsbDk driver. On Linux install the udev rules. On macOS `install_macos.sh` now reports a source build failure if `libfreenect2` cannot be built.
 
-**`This OnlyKinect library was built without a Kinect backend`**  
+**`This OnlyKinect library was built without a Kinect backend`**
+
 CMake did not find libfreenect/libfreenect2 when configuring. Point `LIBFREENECT2_ROOT` at the source-built install (for example `.deps/libfreenect2`) and rebuild.
 
-**CLI starts but says it is waiting for a person**  
+**CLI starts but says it is waiting for a person**
+
 The Kinect is open but no complete skeleton is available. Stand fully in frame facing it, improve lighting for the colour-assisted parts of tracking, and try `--print --once` to see whether any messages appear. `--min-confidence` can be lowered from its default, though very low confidence positions may be poor.
 
-**`--print` shows OSC messages but VRChat does not react**  
+**`--print` shows OSC messages but VRChat does not react**
+
 Confirm the sender is not running with `--print` only (give it `--target`), the Quest IP is current, both devices are on the same LAN, and OSC is enabled in VRChat. Some routers isolate wireless clients or separate 2.4 GHz and 5 GHz networks. Check that outbound UDP from the PC is allowed by its firewall. VRChat listens on UDP 9000; if its port was changed, pass `--port`.
 
-**Calibrate FBT never appears**  
+**Calibrate FBT never appears**
+
 Enable OSC first, then full-body tracking under Tracking & IK. Restart VRChat if it still does not react and make sure a current standalone build is installed. The official OSC docs are primarily PC-oriented; SlimeVR's standalone instructions confirm the Quest Actions menu path.
 
-**Avatar is mirrored, rotated, stretched or unstable**  
+**Avatar is mirrored, rotated, stretched or unstable**
+
 Use Auto-Center (pressing twice swaps front/back), recalibrate in a T-pose, and reduce the tracker set to `hip,feet` first. Check `--yaw` is 180 for a user facing the camera. Tune `--scale` only in small steps. Prefer calm, fully visible poses; a Kinect estimate is not an IMU.
 
-**Some trackers are accurate, others jitter**  
+**Some trackers are accurate, others jitter**
+
 Kinect feet, knees and elbows are frequently occluded or merged with the torso. Their rotations here are geometric approximations. Send fewer tracker types and let VRChat's IK fill the rest. Hands, fingers, face and toes are not part of OSC Trackers.
 
-**Motion stops when two people are visible**  
+**Another person or a background shape affects tracking**
+
 The bridge controls only the local player's avatar. In single-person mode it estimates one body and keeps that person until lost. In a multi-person room, stand nearest to the Kinect or use `--max-people 6 --person <id>` to pin a Kinect tracking ID shown in the log.
 
 ## Privacy and security
 
-OSC here is plain UDP on the local network with no authentication or encryption. Use a trusted LAN and do not expose port 9000 to the internet. Only skeleton-derived tracker poses are sent; images and depth frames stay on the PC. A multi-person household should know that by default the bridge estimates only the nearest person.
+OSC here is plain UDP on the local network with no authentication or encryption. Use a trusted LAN and do not expose port 9000 to the internet. Only skeleton-derived tracker poses are sent; images and depth frames stay on the PC. A multi-person household should know that by default the bridge estimates only one person at a time.
