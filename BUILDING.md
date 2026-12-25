@@ -134,12 +134,12 @@ cmake -S ../libfreenect2 -B .deps/libfreenect2-build -G Ninja \
 cmake --build .deps/libfreenect2-build -j
 cmake --install .deps/libfreenect2-build
 
-cmake -S . -B build-v2 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
   -DLIBFREENECT2_ROOT="$PWD/.deps/libfreenect2" -DONLYKINECT_ENABLE_V1=OFF \
   -DONLYKINECT_BUILD_TEST_APP=OFF
-cmake --build build-v2 --target onlykinect onlykinect_osc -j
-ctest --test-dir build-v2 --output-on-failure
+cmake --build build --target onlykinect onlykinect_osc -j
+ctest --test-dir build --output-on-failure
 ```
 
 The upstream 2020 tree configures with CMake 4 here because of `CMAKE_POLICY_VERSION_MINIMUM=3.5`, and builds its CPU depth pipeline plus VideoToolbox JPEG decoding. Its macOS/Apple Silicon runtime support is less current than the maintained forks: [`stosumarte/libfreenect2`](https://github.com/stosumarte/libfreenect2/tree/metal) (the library behind FreenectTD) and [`hbmartin/libfreenect2-metal`](https://github.com/hbmartin/libfreenect2-metal) add a Metal depth pipeline. OnlyKinect does not yet instantiate `MetalPacketPipeline`, so passing one of those as `LIBFREENECT2_ROOT` currently still selects the CPU pipeline. Modern Apple Silicon runtime behavior has not been verified here on hardware.

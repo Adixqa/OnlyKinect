@@ -33,7 +33,7 @@ Quickest way: run `install_linux.sh`, `install_windows.bat` or `install_macos.sh
 `onlykinect_osc` is a headless sender built from this repository alongside the library and preview app. It turns the tracked skeleton into VRChat's OSC Trackers messages and sends them over UDP to VRChat running standalone on a Quest 3. No PCVR streaming is involved: the PC only runs OnlyKinect with the Kinect attached.
 
 ```bash
-./build-v2/onlykinect_osc --target <quest-ip>
+./build/onlykinect_osc --target <quest-ip>
 ```
 
 It runs in single-person mode and sends hip, feet, knees, chest, elbows and the head alignment reference by default. See **`VRCHAT_QUEST.md`** for building on macOS, enabling OSC on the Quest, calibration, tracker selection, tuning and troubleshooting. The sender is tracking data only; it does not send avatar parameters or input commands.

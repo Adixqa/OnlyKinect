@@ -12,7 +12,7 @@ The PC does not run VRChat and does not need to be VR-capable. VRChat on the Que
 - [OSC Trackers](https://docs.vrchat.com/docs/osc-trackers)
 - [SlimeVR's standalone Quest OSC setup](https://docs.slimevr.dev/server/osc-information.html), which is a useful cross-check for the Quest-side steps.
 
-> **Verification status:** the OSC encoder, tracker mapping and UDP loopback sender are covered by `osc_tests` (377 checks pass on this machine). The CLI was built and loads the local Kinect V2 backend, but no Kinect was attached in this session, so actual skeleton capture and a live VRChat avatar have **not** been tested end to end. Treat the first in-game calibration as a hardware test.
+> **Verification status:** the OSC encoder, tracker mapping and UDP loopback sender are covered by `osc_tests` (377 checks). During development on macOS with a Kinect V2 on Apple M5 and a Quest 3, a hardware build also tracked a real skeleton and sent 17 messages per frame at about 30 fps. Clean sessions reported over 148,000 UDP datagrams sent with zero send errors; USB link stability depends on the cable, adapter and power supply. Automated tests do not validate VRChat's in-game IK or calibration result, so treat the first avatar calibration as a live check.
 
 ## 1. Build
 
@@ -23,11 +23,11 @@ The shortcut is `./install_macos.sh`. It builds Kinect V2's `libfreenect2` from 
 If you already built the dependency as described in `BUILDING.md`, only the OSC command is needed:
 
 ```bash
-cmake --build build-v2 --target onlykinect_osc -j
-./build-v2/onlykinect_osc --help
+cmake --build build --target onlykinect_osc -j
+./build/onlykinect_osc --help
 ```
 
-The local V2 backend used here was built from the checkout at `../libfreenect2` with the upstream CPU pipeline. The maintained Metal forks for Apple Silicon (including the `libfreenect2` fork behind FreenectTD) are noted in `BUILDING.md`; OnlyKinect does not yet select a Metal depth pipeline itself.
+The V2 backend is built from a libfreenect2 checkout as described in `BUILDING.md`. The maintained Metal forks for Apple Silicon (including the `libfreenect2` fork behind FreenectTD) are noted there; OnlyKinect does not yet select a Metal depth pipeline itself.
 
 ### Linux and Windows
 
@@ -48,7 +48,7 @@ No ADB command, port forwarding or `adb reverse` is needed for this path. The PC
 Stand about 1.5–3 m in front of the Kinect, facing it, with your **whole body including feet and head** inside its view. The sender runs in **single-person mode by default**: it asks OnlyKinect to segment and estimate at most one body, picks the nearest valid skeleton if more than one is returned, and keeps that person until they are lost for several frames. This avoids wasting effort on, or being distracted by, background shapes that look like extra people. Only one person can drive your VRChat avatar in any case. Use `--max-people <1..6>` only if you need the estimator to track more candidates, for example when pinning a particular `--person` ID in a crowded room.
 
 ```bash
-./build-v2/onlykinect_osc --target 192.168.1.111
+./build/onlykinect_osc --target 192.168.1.111
 ```
 
 Replace the address with the Quest's IP. A normal first run looks like:
@@ -67,7 +67,7 @@ Status is printed every two seconds to stderr with the frame count, OSC messages
 To verify skeleton capture without sending anything over the network:
 
 ```bash
-./build-v2/onlykinect_osc --print --once
+./build/onlykinect_osc --print --once
 ```
 
 This prints the actual OSC addresses and three floats per message for the first tracked skeleton. If it prints nothing, fix Kinect visibility or `--min-confidence` before investigating VRChat.
@@ -77,8 +77,8 @@ This prints the actual OSC addresses and three floats per message for the first 
 VRChat specifically warns that sending all eight trackers is not always better: its IK compensates better when approximate trackers are omitted. Kinect joints are estimated from depth, and the rotations are derived from joint geometry, not measured by IMUs. Start with **hip and feet**, then add chest and other points only if they improve your result:
 
 ```bash
-./build-v2/onlykinect_osc --target 192.168.1.111 --trackers hip,feet
-./build-v2/onlykinect_osc --target 192.168.1.111 --trackers hip,feet,chest
+./build/onlykinect_osc --target 192.168.1.111 --trackers hip,feet
+./build/onlykinect_osc --target 192.168.1.111 --trackers hip,feet,chest
 ```
 
 The default is all eight numeric trackers plus the head alignment reference.
