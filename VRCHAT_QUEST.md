@@ -45,7 +45,7 @@ No ADB command, port forwarding or `adb reverse` is needed for this path. The PC
 
 ## 3. Run the sender on the PC
 
-Stand about 1.5–3 m in front of the Kinect, facing it, with your **whole body including feet and head** inside its view. OnlyKinect defaults to tracking up to six people; the sender picks the person nearest the Kinect and keeps that person until they are lost for several frames. Only one person can drive your VRChat avatar.
+Stand about 1.5–3 m in front of the Kinect, facing it, with your **whole body including feet and head** inside its view. The sender runs in **single-person mode by default**: it asks OnlyKinect to segment and estimate at most one body, picks the nearest valid skeleton if more than one is returned, and keeps that person until they are lost for several frames. This avoids wasting effort on, or being distracted by, background shapes that look like extra people. Only one person can drive your VRChat avatar in any case. Use `--max-people <1..6>` only if you need the estimator to track more candidates, for example when pinning a particular `--person` ID in a crowded room.
 
 ```bash
 ./build-v2/onlykinect_osc --target 192.168.1.111
@@ -55,7 +55,7 @@ Replace the address with the Quest's IP. A normal first run looks like:
 
 ```text
 OnlyKinect 2.1.4 OSC Trackers -> 192.168.1.111:9000
-roles: hip,left_foot,right_foot,left_knee,right_knee,chest,left_elbow,right_elbow,head  yaw: 180 deg  scale: 1  rate: 30 Hz
+roles: hip,left_foot,right_foot,left_knee,right_knee,chest,left_elbow,right_elbow,head  yaw: 180 deg  scale: 1  rate: 30 Hz  max people: 1
 sensor: Kinect V2  serial: ...
 Tracking started. Press Ctrl+C to stop.
 [tracker] selected person #1 (nearest to the Kinect)
@@ -133,6 +133,7 @@ Only the addresses above are emitted. This bridge does **not** send `/avatar/par
 | `--trackers <list>` | all | Pick roles or groups. Names: `hip`/`waist`, `left_foot`, `right_foot`, `left_knee`, `right_knee`, `chest`, `left_elbow`, `right_elbow`, `head`; groups: `all`, `lower`, `upper`, `feet`, `knees`, `elbows`, `arms`. |
 | `--no-head` | off | Do not send the head alignment reference. Useful only for diagnosis; without it VRChat cannot align the OSC space using head position. |
 | `--person <id\|nearest>` | `nearest` | Lock a Kinect person ID, or pick the nearest and hold them. |
+| `--max-people <1..6>` | `1` | Maximum bodies segmented and estimated together. The default single-person mode ignores extra people entirely; raise it only when you need more candidates. |
 | `--yaw <degrees>` | `180` | Constant rotation of the sensor frame around `+Y`. The default turns the camera frame around for a user facing the Kinect. It is not a per-frame body yaw. |
 | `--scale <factor>` | `1.0` | Multiply positions around the sensor origin to fit avatar proportions. Rotations are unchanged. Try small changes such as `0.9` or `1.1`; very large values distort IK. |
 | `--min-confidence <0..1>` | `0.05` | Suppress low-confidence joints. Raising it can drop occluded limbs instead of sending noise. |
@@ -168,8 +169,8 @@ Use Auto-Center (pressing twice swaps front/back), recalibrate in a T-pose, and 
 Kinect feet, knees and elbows are frequently occluded or merged with the torso. Their rotations here are geometric approximations. Send fewer tracker types and let VRChat's IK fill the rest. Hands, fingers, face and toes are not part of OSC Trackers.
 
 **Motion stops when two people are visible**  
-The bridge controls only the local player's avatar. The nearest person is kept until lost; use `--person <id>` to pin a Kinect tracking ID shown in the log.
+The bridge controls only the local player's avatar. In single-person mode it estimates one body and keeps that person until lost. In a multi-person room, stand nearest to the Kinect or use `--max-people 6 --person <id>` to pin a Kinect tracking ID shown in the log.
 
 ## Privacy and security
 
-OSC here is plain UDP on the local network with no authentication or encryption. Use a trusted LAN and do not expose port 9000 to the internet. Only skeleton-derived tracker poses are sent; images and depth frames stay on the PC. A multi-person household should know that the bridge is tracking the nearest person by default.
+OSC here is plain UDP on the local network with no authentication or encryption. Use a trusted LAN and do not expose port 9000 to the internet. Only skeleton-derived tracker poses are sent; images and depth frames stay on the PC. A multi-person household should know that by default the bridge estimates only the nearest person.

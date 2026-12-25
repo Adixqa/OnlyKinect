@@ -42,6 +42,7 @@ struct Options {
     uint16_t port = 9000;
     int deviceIndex = 0;
     int person = -1; // -1: nearest, kept stable while present
+    int maxPeople = 1; // VRChat OSC trackers only drive the local player
     std::string trackerText;
     int rate = 30;
     bool print = false;
@@ -66,6 +67,8 @@ void PrintUsage(std::ostream& out) {
         "Tracking:\n"
         "  --person <id|nearest>  Which tracked person to send (default nearest). Nearest is\n"
         "                         chosen once and then kept while that person remains visible.\n"
+        "  --max-people <n>       How many skeletons the estimator may track at once, 1..6\n"
+        "                         (default 1: single-person mode; extra people are ignored).\n"
         "  --trackers <list>      Comma-separated: hip, left_foot, right_foot, left_knee,\n"
         "                         right_knee, chest, left_elbow, right_elbow; groups: all,\n"
         "                         lower, upper, feet, knees, elbows. Default: all.\n"
@@ -171,6 +174,14 @@ bool ParseOptions(int argc, char** argv, Options& options, std::string& error) {
                 }
                 options.person = static_cast<int>(person);
             }
+        } else if (arg == "--max-people") {
+            if (!needValue(i, arg, value)) return false;
+            long maximum = 0;
+            if (!ParseLong(value, 1, 6, maximum)) {
+                error = "--max-people must be an integer from 1 to 6";
+                return false;
+            }
+            options.maxPeople = static_cast<int>(maximum);
         } else if (arg == "--trackers") {
             if (!needValue(i, arg, options.trackerText)) return false;
             uint32_t mask = vrchat_osc::kAllTrackersMask;
@@ -296,7 +307,7 @@ int main(int argc, char** argv) {
                   << (options.target.empty() ? std::string("print only") : options.target + ":" + std::to_string(options.port)) << '\n';
         std::cout << "roles: " << vrchat_osc::DescribeRoles(options.mapper.rolesMask)
                   << "  yaw: " << options.mapper.yawDegrees << " deg  scale: " << options.mapper.scale
-                  << "  rate: " << options.rate << " Hz\n";
+                  << "  rate: " << options.rate << " Hz  max people: " << options.maxPeople << '\n';
     }
 
     vrchat_osc::UdpSender sender;
@@ -356,6 +367,10 @@ int main(int argc, char** argv) {
     config.frameRate = options.rate;
     config.estimateSkeletons = 1;
     config.handStates = 0; // tracker output needs joints, not finger state
+    // One person is all VRChat's local-player trackers can use, and limiting
+    // segmentation stops background shapes being estimated as extra bodies.
+    // --max-people raises the limit when pinning a different --person ID.
+    config.maxSkeletons = options.maxPeople;
     if (okTracker_Create(stream, &config, &tracker) != OK_SUCCESS) return fail(std::string("could not create tracker: ") + okLibrary_GetLastError(), 1);
     if (okTracker_Start(tracker) != OK_SUCCESS) return fail(std::string("could not start tracking: ") + okLibrary_GetLastError(), 1);
     if (!options.quiet) std::cout << "Tracking started. Press Ctrl+C to stop.\n";

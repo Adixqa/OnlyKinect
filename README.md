@@ -36,7 +36,7 @@ Quickest way: run `install_linux.sh`, `install_windows.bat` or `install_macos.sh
 ./build-v2/onlykinect_osc --target <quest-ip>
 ```
 
-It sends hip, feet, knees, chest, elbows and the head alignment reference by default. See **`VRCHAT_QUEST.md`** for building on macOS, enabling OSC on the Quest, calibration, tracker selection, tuning and troubleshooting. The sender is tracking data only; it does not send avatar parameters or input commands.
+It runs in single-person mode and sends hip, feet, knees, chest, elbows and the head alignment reference by default. See **`VRCHAT_QUEST.md`** for building on macOS, enabling OSC on the Quest, calibration, tracker selection, tuning and troubleshooting. The sender is tracking data only; it does not send avatar parameters or input commands.
 
 The OSC encoder, tracker mapping and UDP sender have unit tests (`osc_tests`, enabled by default with `-DONLYKINECT_BUILD_TESTS=ON`).
 
