@@ -332,7 +332,7 @@ int okDevice_GetTilt(OkDevice* device, float* degrees) {
 
 int okDevice_SetDepthPipeline(OkDevice* device, int pipeline) {
     return Guard([&]() -> int {
-        if (!device || pipeline < OK_PIPELINE_AUTO || pipeline > OK_PIPELINE_CUDA) return OK_ERR_INVALID_ARGUMENT;
+        if (!device || pipeline < OK_PIPELINE_AUTO || pipeline > OK_PIPELINE_METAL) return OK_ERR_INVALID_ARGUMENT;
         if (device->device->GetKinectType() != KinectDevice::KinectType::V2) return Fail(OK_ERR_NOT_SUPPORTED, "depth pipelines exist only on the Kinect V2");
         device->device->SetDepthPipeline(static_cast<KinectDevice::DepthPipeline>(pipeline));
         return OK_SUCCESS;
