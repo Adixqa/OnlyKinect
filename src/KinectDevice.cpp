@@ -213,6 +213,7 @@ bool KinectDevice::InitV2() {
         else if (name == "cpu") wanted = DepthPipeline::Cpu;
     }
 
+    bool deviceOpenFailed = false;
     auto tryOpen = [&](libfreenect2::PacketPipeline* candidate, DepthPipeline kind) -> bool {
         if (candidate == nullptr) return false;
         const char* name = PipelineName(kind);
@@ -238,6 +239,7 @@ bool KinectDevice::InitV2() {
             return true;
         }
 
+        deviceOpenFailed = true;
         delete candidate;
         return false;
     };
@@ -260,12 +262,17 @@ bool KinectDevice::InitV2() {
 
     if (wanted != DepthPipeline::Auto) {
         if (open(wanted)) return true;
-        OK_LOG << "Kinect V2 " << PipelineName(wanted) << " pipeline is not available in this build or failed, using the CPU." << std::endl;
-        if (wanted != DepthPipeline::Cpu && open(DepthPipeline::Cpu)) return true;
+        if (!deviceOpenFailed) {
+            OK_LOG << "Kinect V2 " << PipelineName(wanted) << " pipeline is not available in this build, using the CPU." << std::endl;
+            if (wanted != DepthPipeline::Cpu && open(DepthPipeline::Cpu)) return true;
+        }
     } else {
         const DepthPipeline order[] = { DepthPipeline::Cuda, DepthPipeline::OpenGL, DepthPipeline::OpenCL, DepthPipeline::Cpu };
         for (DepthPipeline kind : order) {
             if (open(kind)) return true;
+            // A failed open is a device-level failure, not a reason to retry
+            // other pipelines against the same busy or unavailable sensor.
+            if (deviceOpenFailed) break;
         }
     }
 
