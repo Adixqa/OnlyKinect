@@ -66,6 +66,11 @@ int Main::Run() {
     });
 
     tracker.Start();
+    if (!tracker.IsRunning()) {
+        std::cerr << "error: Kinect tracking did not start; exiting without opening the preview." << std::endl;
+        tracker.Stop();
+        return 1;
+    }
 
     PreviewWindow preview;
     if (!preview.Init()) {

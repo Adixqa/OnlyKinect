@@ -24,14 +24,14 @@ int KinectHandler::DetectKinect(int priority) {
     }
 
 #if ONLYKINECT_HAS_V2
-    libfreenect2::Freenect2 freenect2;
-    int deviceCount2 = freenect2.enumerateDevices();
+    if (freenect2V2 == nullptr) freenect2V2 = std::make_shared<libfreenect2::Freenect2>();
+    int deviceCount2 = freenect2V2->enumerateDevices();
 
     if (deviceCount2 > 0) {
         OK_LOG << "Kinect V2 detected." << std::endl;
 
         for (int i = 0; i < deviceCount2; i++) {
-            std::string serial = freenect2.getDeviceSerialNumber(i);
+            std::string serial = freenect2V2->getDeviceSerialNumber(i);
 
             KinectDevice* existing = nullptr;
             for (KinectDevice& device : kinectDevices) {
@@ -45,7 +45,7 @@ int KinectHandler::DetectKinect(int priority) {
             if (existing != nullptr) {
                 existing->SetConnected(true);
             } else {
-                kinectDevices.emplace_back(i, KinectDevice::KinectType::V2, serial);
+                kinectDevices.emplace_back(i, KinectDevice::KinectType::V2, serial, freenect2V2);
             }
         }
 

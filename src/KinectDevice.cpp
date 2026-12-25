@@ -21,6 +21,14 @@ KinectDevice::KinectDevice(int id, KinectType daType, std::string serial)
     isConnected = true;
 }
 
+#if ONLYKINECT_HAS_V2
+KinectDevice::KinectDevice(int id, KinectType daType, std::string serial,
+                           std::shared_ptr<libfreenect2::Freenect2> sharedContext)
+    : ID(id), Serial(std::move(serial)), type(daType), freenect2V2(std::move(sharedContext)) {
+    isConnected = true;
+}
+#endif
+
 KinectDevice::KinectDevice(KinectDevice&& other) noexcept {
     MoveFrom(std::move(other));
 }
@@ -42,7 +50,7 @@ void KinectDevice::MoveFrom(KinectDevice&& other) noexcept {
 
     contextV1 = other.contextV1;
     deviceV1 = other.deviceV1;
-    freenect2V2 = other.freenect2V2;
+    freenect2V2 = std::move(other.freenect2V2);
     deviceV2 = other.deviceV2;
     deviceV1Mutex = std::move(other.deviceV1Mutex);
 
@@ -64,7 +72,6 @@ void KinectDevice::MoveFrom(KinectDevice&& other) noexcept {
 
     other.contextV1 = nullptr;
     other.deviceV1 = nullptr;
-    other.freenect2V2 = nullptr;
     other.deviceV2 = nullptr;
     other.inUse = false;
 }
@@ -82,15 +89,11 @@ KinectDevice::~KinectDevice() {
 #endif
 #if ONLYKINECT_HAS_V2
     if (deviceV2 != nullptr) {
-        deviceV2->stop();
-        deviceV2->close();
+        // The libfreenect2 destructor stops and closes the device when needed.
         delete deviceV2;
         deviceV2 = nullptr;
     }
-    if (freenect2V2 != nullptr) {
-        delete freenect2V2;
-        freenect2V2 = nullptr;
-    }
+    freenect2V2.reset();
 #endif
 }
 
@@ -198,7 +201,7 @@ bool KinectDevice::InitV2() {
     if (deviceV2 != nullptr) return true;
 
     if (freenect2V2 == nullptr) {
-        freenect2V2 = new libfreenect2::Freenect2();
+        freenect2V2 = std::make_shared<libfreenect2::Freenect2>();
     }
     DepthPipeline wanted = requestedPipeline;
     if (wanted == DepthPipeline::Auto) {
@@ -210,6 +213,7 @@ bool KinectDevice::InitV2() {
         else if (name == "cpu") wanted = DepthPipeline::Cpu;
     }
 
+    bool deviceOpenFailed = false;
     auto tryOpen = [&](libfreenect2::PacketPipeline* candidate, DepthPipeline kind) -> bool {
         if (candidate == nullptr) return false;
         const char* name = PipelineName(kind);
@@ -235,6 +239,7 @@ bool KinectDevice::InitV2() {
             return true;
         }
 
+        deviceOpenFailed = true;
         delete candidate;
         return false;
     };
@@ -257,12 +262,17 @@ bool KinectDevice::InitV2() {
 
     if (wanted != DepthPipeline::Auto) {
         if (open(wanted)) return true;
-        OK_LOG << "Kinect V2 " << PipelineName(wanted) << " pipeline is not available in this build or failed, using the CPU." << std::endl;
-        if (wanted != DepthPipeline::Cpu && open(DepthPipeline::Cpu)) return true;
+        if (!deviceOpenFailed) {
+            OK_LOG << "Kinect V2 " << PipelineName(wanted) << " pipeline is not available in this build, using the CPU." << std::endl;
+            if (wanted != DepthPipeline::Cpu && open(DepthPipeline::Cpu)) return true;
+        }
     } else {
         const DepthPipeline order[] = { DepthPipeline::Cuda, DepthPipeline::OpenGL, DepthPipeline::OpenCL, DepthPipeline::Cpu };
         for (DepthPipeline kind : order) {
             if (open(kind)) return true;
+            // A failed open is a device-level failure, not a reason to retry
+            // other pipelines against the same busy or unavailable sensor.
+            if (deviceOpenFailed) break;
         }
     }
 
@@ -313,8 +323,6 @@ bool KinectDevice::Strip() {
 
 #if ONLYKINECT_HAS_V2
     if (deviceV2 != nullptr) {
-        deviceV2->stop();
-        deviceV2->close();
         delete deviceV2;
         deviceV2 = nullptr;
     }
