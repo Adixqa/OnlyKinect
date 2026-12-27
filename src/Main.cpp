@@ -66,6 +66,11 @@ int Main::Run() {
     });
 
     tracker.Start();
+    if (!tracker.IsRunning()) {
+        std::cerr << "error: Kinect tracking did not start; exiting without opening the preview." << std::endl;
+        tracker.Stop();
+        return 1;
+    }
 
     PreviewWindow preview;
     if (!preview.Init()) {
@@ -75,7 +80,7 @@ int Main::Run() {
         return 0;
     }
 
-    std::cout << "Preview open. O: toggle person boxes, S: toggle body segments, K: toggle skeletons, Esc: quit." << std::endl;
+    std::cout << "Preview open. O: toggle person boxes, S: toggle body segments, K: toggle skeletons, D: depth view (full / people only / none), Esc: quit." << std::endl;
     std::cout << "Body segment colours (L/R = left/right side of the IMAGE, brightness = depth, near = bright):\n"
               << "  head = yellow, torso = blue,\n"
               << "  arms: L = green, R = orange   (dark = upper arm, light = forearm + hand)\n"

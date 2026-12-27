@@ -2027,8 +2027,17 @@ void SkeletonEstimator::Update(const std::shared_ptr<const HumanoidDetector::Bod
             bool spineKnown = false;
             float torsoQuality = 0.5f;
             Vec3 torsoAxis = sp.up, torsoLeft = basis.left, torsoFacing = basis.facing;
+            Vec3 headBody = Make(0, 0, 0);
+            bool headAnchorKnown = false;
             if (head) {
-                const Vec3 headBody = IntoBody(head->centroid, cfg.headDepth * H);
+                headBody = IntoBody(head->centroid, cfg.headDepth * H);
+                headAnchorKnown = true;
+            } else if (sp.headOutOfView && torso) {
+                const float centreHeight = Dot(sp.up, torso->centroid) + groundOffset;
+                headBody = Add(IntoBody(torso->centroid, cfg.headDepth * H), Mul(sp.up, 0.935f * H - centreHeight));
+                headAnchorKnown = true;
+            }
+            if (headAnchorKnown) {
                 std::vector<const CloudPoint*> fitPoints;
                 {
                     const bool coreKnown = cfg.torsoCoreFraction > 0.0f && previous(JT::SpineBase).initialised && previous(JT::SpineShoulder).initialised;
@@ -2108,7 +2117,11 @@ void SkeletonEstimator::Update(const std::shared_ptr<const HumanoidDetector::Bod
                 set(JT::Head, IntoBody(head->centroid, cfg.headDepth * H), true,
                     std::min(1.0f, static_cast<float>(head->pointCount) / 40.0f) * 0.6f + 0.4f);
             } else if (spineKnown) {
-                set(JT::Head, Add(spineShoulder, Mul(sp.up, (0.935f - cfg.spineShoulderHeight) * H)), false, 0.3f);
+                set(JT::Head, Add(spineShoulder, Mul(sp.up, (0.935f - cfg.spineShoulderHeight) * H)), false, sp.headOutOfView ? 0.5f : 0.3f);
+                if (sp.headOutOfView) {
+                    holdSeconds[Index(JT::Head)] = 1.0e6f;
+                    decayRate[Index(JT::Head)] = 0.0f;
+                }
             }
 
             if (!spineKnown) {

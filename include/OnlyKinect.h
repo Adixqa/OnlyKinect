@@ -19,8 +19,15 @@
 extern "C" {
 #endif
 
-#define OK_API_VERSION 4
+#define OK_API_VERSION 5
 #define OK_JOINT_COUNT 25
+
+#define OK_DISTANCE_GOOD 0
+#define OK_DISTANCE_TOO_CLOSE 1
+#define OK_DISTANCE_TOO_FAR 2
+
+#define OK_TRACKING_PERFORMANCE 0
+#define OK_TRACKING_QUALITY 1
 #define OK_BONE_COUNT 22
 #define OK_MAX_PERSON_ID 63
 
@@ -163,6 +170,7 @@ typedef struct OkPerson {
     float heightMeters;             
     int32_t hiddenFrames;           
     int32_t hasSkeleton;
+    int32_t distanceStatus;
 } OkPerson;
 
 typedef struct OkFrameInfo {
@@ -306,6 +314,8 @@ OK_API OkStream* okTracker_GetStream(OkTracker* tracker);
 
 OK_API int okTracker_SetEstimateSkeletons(OkTracker* tracker, int enabled);
 OK_API int okTracker_SetHandStates(OkTracker* tracker, int enabled);
+OK_API int okTracker_SetTrackingMode(OkTracker* tracker, int mode);        
+OK_API int okTracker_GetTrackingMode(OkTracker* tracker);                   
 OK_API int okTracker_SetFollowMotion(OkTracker* tracker, int mode);         
 OK_API int okTracker_SetDetectionRange(OkTracker* tracker, float minMeters, float maxMeters);   
 

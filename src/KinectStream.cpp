@@ -177,6 +177,7 @@ void KinectStream::RunV2() {
     }
     const int consecutiveTimeoutsBeforeDisconnect = 5;
     int consecutiveTimeouts = 0;
+    int restartsLeft = 3;
     bool disconnected = false;
 
     while (streaming) {
@@ -184,6 +185,13 @@ void KinectStream::RunV2() {
             if (!streaming) break;
             ++consecutiveTimeouts;
             if (consecutiveTimeouts >= consecutiveTimeoutsBeforeDisconnect) {
+                if (restartsLeft > 0) {
+                    --restartsLeft;
+                    consecutiveTimeouts = 0;
+                    OK_LOG << "Kinect V2 stopped sending frames. Restarting the stream." << std::endl;
+                    dev2->stop();
+                    if (dev2->startStreams(colorOn, true)) continue;
+                }
                 disconnected = true;
                 break;
             }
@@ -191,6 +199,7 @@ void KinectStream::RunV2() {
         }
 
         consecutiveTimeouts = 0;
+        restartsLeft = 3;
         {
             libfreenect2::FrameMap newer;
             while (PollForV2Frame(listener2, newer, 0, streaming)) {
@@ -270,6 +279,7 @@ void KinectStream::DepthCallbackV1(freenect_device* dev, void* depth, uint32_t t
 
     KinectStream* self = static_cast<KinectStream*>(freenect_get_user(dev));
     if (self == nullptr) return;
+    self->lastDepthTimeV1 = std::chrono::steady_clock::now();
 
     const int width = 640;
     const int height = 480;
@@ -375,10 +385,35 @@ void KinectStream::RunV1() {
 
     bool disconnected = false;
 
+    lastDepthTimeV1 = std::chrono::steady_clock::now();
+    int restartsLeft = 3;
+
     while (streaming) {
-        if (freenect_process_events(contextV1) < 0) {
+        timeval timeout = { 0, 100000 };
+        if (freenect_process_events_timeout(contextV1, &timeout) < 0) {
             disconnected = true;
             break;
+        }
+
+        const auto silence = std::chrono::steady_clock::now() - lastDepthTimeV1;
+
+        if (silence < std::chrono::seconds(1)) {
+            restartsLeft = 3;
+        } else if (silence >= std::chrono::seconds(5)) {
+            if (restartsLeft == 0) {
+                disconnected = true;
+                break;
+            }
+
+            --restartsLeft;
+            OK_LOG << "Kinect V1 stopped sending frames. Restarting the stream." << std::endl;
+            freenect_stop_depth(devV1);
+            freenect_start_depth(devV1);
+            if (colorOnV1) {
+                freenect_stop_video(devV1);
+                freenect_start_video(devV1);
+            }
+            lastDepthTimeV1 = std::chrono::steady_clock::now() - std::chrono::seconds(1);
         }
     }
 

@@ -1,6 +1,7 @@
 #ifndef KINECTSTREAM_H
 #define KINECTSTREAM_H
 
+#include <chrono>
 #include "KinectHandler.h"
 #include "KinectDevice.h"
 #include "KinectFrames.h"
@@ -67,6 +68,7 @@ class KinectStream : public FrameStream {
         std::vector<uint8_t> v1Rgb;
         bool v1RgbIsNew = false;
         int v1DepthCounter = 0;
+        std::chrono::steady_clock::time_point lastDepthTimeV1;
         std::shared_ptr<const std::vector<uint8_t>> v1ColorAligned;
 };
 

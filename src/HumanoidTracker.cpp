@@ -8,6 +8,23 @@
 #include <algorithm>
 #include <cmath>
 #include <chrono>
+#include <iterator>
+
+namespace {
+    bool IsDepthBlocked(const DepthFrame& frame) {
+        const float nearestUsableMm = frame.isKinectV2 ? 500.0f : 700.0f;
+        size_t samples = 0, usable = 0;
+
+        for (int y = 0; y < frame.height; y += 7) {
+            for (int x = 0; x < frame.width; x += 7) {
+                ++samples;
+                if (frame.data[static_cast<size_t>(y) * frame.width + x] > nearestUsableMm) ++usable;
+            }
+        }
+
+        return samples > 0 && usable * 5 < samples;
+    }
+}
 
 HumanoidTracker::HumanoidTracker(KinectHandler& handlerRef, KinectDevice& kinectRef) {
     daKinect = &kinectRef;
@@ -71,6 +88,9 @@ void HumanoidTracker::Start() {
     ResetFollowMotionReference();
     commandedMotorDegrees = 0.0;
     nextFrameTime = std::chrono::steady_clock::time_point();
+    noPeopleSince = std::chrono::steady_clock::time_point();
+    lastSearchMove = std::chrono::steady_clock::time_point();
+    searchAngleIndex = 0;
     humanoidDetector.OnCameraMoved();
 
     running = true;
@@ -240,25 +260,51 @@ void HumanoidTracker::UpdateFollowMotion(
     if (daKinect->GetKinectType() != KinectDevice::KinectType::V1) return;
     if (frame.height <= 0) return;
 
-    if (people.empty()) {
-        ResetFollowMotionReference();
-        if (!humanoidDetector.HasFloor()) {
-            const auto searchNow = std::chrono::steady_clock::now();
-            if (searchNow - lastFollowMotionUpdate >= std::chrono::milliseconds(500)) {
-                const double currentAngle = daKinect->GetMotor();
-#ifdef ONLYKINECT_TRACE
-                { char b[160]; std::snprintf(b, sizeof(b), "no people and no floor: floor search, motor at %.1f degrees (lowest %.1f)", currentAngle, MotorPlanner::floorSearchLowestAngle); traceEvents.push_back(b); }
-#endif
-                if (currentAngle > MotorPlanner::floorSearchLowestAngle) {
-                    MoveMotorTo(std::max(currentAngle - MotorPlanner::floorSearchStepDegrees,
-                                         MotorPlanner::floorSearchLowestAngle));
-                    lastFloorSearchStep = searchNow;
-                }
-                lastFollowMotionUpdate = searchNow;
-            }
-        }
+    if (IsDepthBlocked(frame)) {
+        noPeopleSince = std::chrono::steady_clock::time_point();
         return;
     }
+
+    if (people.empty()) {
+        ResetFollowMotionReference();
+
+        const auto now = std::chrono::steady_clock::now();
+        if (noPeopleSince == std::chrono::steady_clock::time_point()) noPeopleSince = now;
+        if (now - noPeopleSince < std::chrono::seconds(2)) return;
+        if (now - lastFollowMotionUpdate < std::chrono::milliseconds(700)) return;
+
+        for (const auto& candidate : humanoidDetector.GetSearchers()) {
+            if (candidate.framesSeen < 90) return;
+        }
+
+        lastFollowMotionUpdate = now;
+
+        const double currentAngle = daKinect->GetMotor();
+        double targetAngle = currentAngle;
+        float normalX = 0.0f, normalY = 0.0f, normalZ = 0.0f, cameraHeightMm = 0.0f;
+
+        if (humanoidDetector.GetFloorPlane(normalX, normalY, normalZ, cameraHeightMm)) {
+            targetAngle = MotorPlanner::IdleAngleDegrees(cameraHeightMm);
+            searchAngleIndex = 0;
+        } else if (now - lastSearchMove >= std::chrono::seconds(4)) {
+            targetAngle = MotorPlanner::searchAngles[searchAngleIndex];
+            searchAngleIndex = (searchAngleIndex + 1) % std::size(MotorPlanner::searchAngles);
+            lastSearchMove = now;
+            lastFloorSearchStep = now;
+        }
+
+        if (std::fabs(targetAngle - currentAngle) >= 3.0) {
+#ifdef ONLYKINECT_TRACE
+            { char b[160]; std::snprintf(b, sizeof(b), "no people: aiming from %.1f to %.1f degrees", currentAngle, targetAngle); traceEvents.push_back(b); }
+#endif
+            MoveMotorTo(targetAngle);
+        }
+
+        return;
+    }
+
+    noPeopleSince = std::chrono::steady_clock::time_point();
+
     if (!followMotionHasRun) {
         std::vector<float> heights;
         for (const auto& person : people) {
@@ -394,6 +440,9 @@ void HumanoidTracker::RunTrackingAlgorithm(const DepthFrame& frame) {
         humanoidDetector.maxDistanceMm = pendingMaxMm;
     }
     skeletonEstimator.settings.handStates = handStatesEnabled;
+    const bool keepFullEffort = GetTrackingMode() == TrackingMode::Quality;
+    skeletonEstimator.settings.adaptiveQuality = !keepFullEffort;
+    skeletonEstimator.settings.forceQualityLevel = keepFullEffort ? 0 : -1;
     const int skeletonLimit = maxSkeletons;
     humanoidDetector.maxSegmentedBodies = skeletonLimit;
     skeletonEstimator.settings.maximumSkeletons = skeletonLimit > 0 ? skeletonLimit : 1000;
@@ -459,6 +508,7 @@ void HumanoidTracker::RunTrackingAlgorithm(const DepthFrame& frame) {
         Humanoid humanoid;
         humanoid.SetID(person.id);
         humanoid.SetTracked(true);
+        humanoid.SetDistanceStatus(person.distanceStatus);
         humanoid.SetGroundInfo(person.groundValid,
                                person.bottomAboveGroundMm,
                                person.centerAboveGroundMm,
@@ -508,17 +558,25 @@ void HumanoidTracker::RunTrackingAlgorithm(const DepthFrame& frame) {
     }
 
     if (onPersonLost) {
-        std::lock_guard<std::mutex> lock(resultsMutex);
+        std::vector<Humanoid> lost;
 
-        for (int oldId : previouslyTrackedIds) {
-            if (currentIds.find(oldId) != currentIds.end()) continue;
+        {
+            std::lock_guard<std::mutex> lock(resultsMutex);
 
-            for (auto& previous : trackedHumanoids) {
-                if (previous.GetID() == oldId) {
-                    onPersonLost(previous);
-                    break;
+            for (int oldId : previouslyTrackedIds) {
+                if (currentIds.find(oldId) != currentIds.end()) continue;
+
+                for (const Humanoid& previous : trackedHumanoids) {
+                    if (previous.GetID() == oldId) {
+                        lost.push_back(previous);
+                        break;
+                    }
                 }
             }
+        }
+
+        for (Humanoid& person : lost) {
+            onPersonLost(person);
         }
     }
 

@@ -56,6 +56,9 @@ private:
     bool skeletonsEnabled = true;
     bool handsEnabled = true;       
 
+    enum class DepthView { Full, PeopleOnly, Hidden };
+    DepthView depthView = DepthView::Full;
+
     float depthRangeMinMm = 500.0f;
     float depthRangeMaxMm = 4500.0f;
 

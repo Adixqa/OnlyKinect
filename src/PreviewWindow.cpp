@@ -1,4 +1,5 @@
 #include "PreviewWindow.h"
+#include "BodyCutout.h"
 
 #include <string>
 
@@ -96,6 +97,13 @@ void PreviewWindow::PumpEvents() {
                     break;
                 case SDLK_r:
                     recordToggle = true;
+                    break;
+                case SDLK_d:
+                    depthView = depthView == DepthView::Full ? DepthView::PeopleOnly
+                              : depthView == DepthView::PeopleOnly ? DepthView::Hidden : DepthView::Full;
+                    std::cout << "Depth view: " << (depthView == DepthView::Full ? "full depth"
+                                                   : depthView == DepthView::PeopleOnly ? "people only" : "no depth (skeletons only)") << std::endl;
+                    redrawRequested = true;
                     break;
                 case SDLK_s:
                     segmentsEnabled = !segmentsEnabled;
@@ -252,19 +260,47 @@ void PreviewWindow::RenderDepthView() {
 
     pixelBuffer.resize(static_cast<size_t>(frame.width) * static_cast<size_t>(frame.height) * 4u);
     std::shared_ptr<const HumanoidDetector::BodySegmentation> segments;
-    if (segmentsEnabled) {
+    if (segmentsEnabled || depthView == DepthView::PeopleOnly) {
         std::lock_guard<std::mutex> lock(segmentMutex);
         segments = bodySegmentation;
     }
-    const bool drawSegments = segments != nullptr &&
-                              segments->width == frame.width && segments->height == frame.height &&
-                              segments->part.size() == static_cast<size_t>(frame.width) * static_cast<size_t>(frame.height);
+    const bool segmentsMatch = segments != nullptr &&
+                               segments->width == frame.width && segments->height == frame.height &&
+                               segments->part.size() == static_cast<size_t>(frame.width) * static_cast<size_t>(frame.height) &&
+                               segments->owner.size() == segments->part.size();
+    const bool drawSegments = segmentsEnabled && segmentsMatch && depthView != DepthView::Hidden;
+
+    std::vector<uint16_t> peopleDepth;
+    if (depthView == DepthView::PeopleOnly && segmentsMatch) {
+        BodyCutout::Region region;
+        peopleDepth = BodyCutout(shownFrame, segments).Depth(BodyCutout::Selection::Everybody(), 0, region);
+        if (peopleDepth.size() != static_cast<size_t>(frame.width) * static_cast<size_t>(frame.height)) peopleDepth.clear();
+    }
+
+    if (depthView == DepthView::Hidden) {
+        std::fill(pixelBuffer.begin(), pixelBuffer.end(), static_cast<uint8_t>(0));
+        for (size_t i = 3; i < pixelBuffer.size(); i += 4) pixelBuffer[i] = 255;
+        SDL_UpdateTexture(frameTexture, nullptr, pixelBuffer.data(), frame.width * 4);
+        SDL_RenderCopy(renderer, frameTexture, nullptr, nullptr);
+        DrawOverlay(static_cast<float>(frame.width), static_cast<float>(frame.height));
+        DrawSkeletons(static_cast<float>(frame.width), static_cast<float>(frame.height));
+        return;
+    }
 
     for (size_t i = 0; i < static_cast<size_t>(frame.width) * static_cast<size_t>(frame.height); ++i) {
         const float d = frame.data[i];
         uint8_t r = 0;
         uint8_t g = 0;
         uint8_t b = 0;
+
+        if (depthView == DepthView::PeopleOnly && (peopleDepth.empty() || peopleDepth[i] == 0)) {
+            const size_t blank = i * 4u;
+            pixelBuffer[blank + 0] = 0;
+            pixelBuffer[blank + 1] = 0;
+            pixelBuffer[blank + 2] = 0;
+            pixelBuffer[blank + 3] = 255;
+            continue;
+        }
 
         if (d <= 0.0f || !std::isfinite(d)) {
             r = 12;

@@ -5,6 +5,19 @@ Cross platform person detection and skelatal tracking for the **Kinect V1** (Xbo
 - up to 6 people, 23 joints in 3D space, confidence and tracking state per joint
 - **hand state** per hand: open / closed / unknown
 
+## What is new in 2.2.7
+
+- **Tracking improvements** Better body part segmentation and proper handling when a head is out of view.
+
+- **Distance status.** Every person has a `DistanceStatus` of `Good`, `TooClose` or `TooFar`: `Humanoid::GetDistanceStatus()` in C++,
+  `OkPerson.distanceStatus` in C, `OkPerson.DistanceStatus` and `TrackerFrame.GetDistanceStatus(personId)` in C#. A person is too close
+  when nearer than the good range of the sensor (V1 1.0 m to 3.8 m, V2 0.7 m to 4.2 m, set in `HumanoidDetector::v1` and `v2`) or when the head
+  is out of view, and too far beyond that range. The answer changes only after a 12 cm margin so it does not flicker.
+
+- **Tracking modes.** `TrackingMode.Performance` (default) lowers the skeleton effort when frames run slow, `TrackingMode.Quality` never does.
+
+- **Preview app.** D cycles the depth view: full depth, people only, no depth (skeletons only).
+
 ## Pipeline
 
 The interface follows the classes behind it. Each thing has its own object and its own functions:
@@ -93,11 +106,14 @@ stored without compression (no dependency): about 0.9 MB at 640x480.
 
 **Tracker** - `Start` / `Stop`, `EstimateSkeletons`, `HandStates`, `SetDetectionRange`, `SkeletonFilter`, person events, and:
 - `FrameRate`: (default **30**, 0 = every frame). The sensors deliver 30 at max; frames that come too early are dropped before any work is done, which also saves CPU.
+- `TrackingMode`: `Performance` (default) lowers the skeleton effort while frames run slow and raises it again when they recover.
+  `Quality` always keeps the full effort, even when frames drop.
 - `FollowMotion` (Kinect V1 motor): `FloorFirst` (default) keeps the floor and the feet in view and cuts off a head that does
   not fit; `HeadFirst` keeps the head in view first, tilts up, and can lose the floor
 
 **Frame** (`TrackerFrame`) - the people, skeletons, intrinsics and segmentation of ONE processed frame, so they always belong
-together. Skeletons come with the tracker's skeleton filter applied.
+together. Skeletons come with the tracker's skeleton filter applied. Every frame holds about 2 MB of native memory until it is
+released: wrap `AcquireFrame()` in `using` (or call `Dispose()`) every time, or memory grows by gigabytes within minutes.
 
 **Segmentation** (`BodySegmentation`) - `GetBodyIndex` (person id per pixel, 255 = nobody), `CountPixels`, and cutouts of depth,
 color and photos. Which people a cutout keeps: `PersonSelection.Whole` (no cutout), `PersonSelection.Everybody` (every tracked

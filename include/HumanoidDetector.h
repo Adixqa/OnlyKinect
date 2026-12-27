@@ -51,6 +51,8 @@ public:
         int framesSinceSeen = 0;
         bool justFound = false;
         bool suspectedFurniture = false;
+
+        Humanoid::DistanceStatus distanceStatus = Humanoid::DistanceStatus::Good;
     };
 
     struct Candidate {
@@ -145,6 +147,7 @@ public:
         int id = -1;
         float heightMm = 0.0f;
         bool headUsed = false;
+        bool headOutOfView = false;
         float nearMm = 0.0f;
         float farMm = 0.0f;
 
@@ -229,10 +232,20 @@ public:
         float nearLimitMm;
 
         float maxNewPersonDistanceMm;
+
+        float goodNearMm = 1000.0f;
+        float goodFarMm = 3800.0f;
     };
 
-    SensorSettings v1 = { 4, 70.0f, 6.0f, 45.0f, 8.0f, 45.0f, 5.0f, 700.0f, 4300.0f };
-    SensorSettings v2 = { 2, 55.0f, 3.0f, 35.0f, 3.0f, 35.0f, 2.5f, 500.0f, 5000.0f };
+    SensorSettings v1 = { 4, 70.0f, 6.0f, 45.0f, 8.0f, 45.0f, 5.0f, 700.0f, 4300.0f, 1000.0f, 3800.0f };
+    SensorSettings v2 = { 2, 55.0f, 3.0f, 35.0f, 3.0f, 35.0f, 2.5f, 500.0f, 5000.0f, 700.0f, 4200.0f };
+    float distanceHysteresisMm = 120.0f;
+
+    bool rejectMergedObjects = true;
+    float bodyReachFraction = 0.65f;
+    float objectMatchMm = 70.0f;
+    float blobGrowthFactor = 1.30f;
+    float maximumRemovedFraction = 0.35f;
 
     int minimumPointCount = 40;
 
@@ -323,6 +336,10 @@ public:
     int framesToProveProvisional = 150;
 
     int framesStillWithoutHeadToDrop = 150;
+
+    float minimumClippedHeightM = 0.50f;
+    int framesToConfirmClipped = 15;
+    float defaultStandingHeightMm = 1700.0f;
     float stillnessToleranceMm = 150.0f;
 
     bool dropFurnitureLikePeople = true;
@@ -452,6 +469,7 @@ private:
         float topAboveGroundMm = 0.0f;
 
         HeadBox head;
+        bool topClipped = false;
 
         bool looksHuman = false;
         RejectReason reason = RejectReason::PoorBodyShape;
@@ -485,6 +503,23 @@ private:
         int framesSinceHead = 0;
 
         bool hasShownHead = false;
+        Humanoid::DistanceStatus distanceStatus = Humanoid::DistanceStatus::Good;
+
+        struct ObjectMemory {
+            std::vector<Point3> samples;
+            Point3 minCorner = { 0.0f, 0.0f, 0.0f };
+            Point3 maxCorner = { 0.0f, 0.0f, 0.0f };
+            int age = 0;
+        };
+        float areaAverage = 0.0f;
+        int areaFrames = 0;
+        float radiusEnvelope[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+        int envelopeFrames = 0;
+        bool hasAxis = false;
+        Point3 axisPoint = { 0.0f, 0.0f, 0.0f };
+        std::vector<ObjectMemory> nearbyObjects;
+        int topClippedHold = 0;
+        bool bodyHeightGuessed = false;
         int framesStill = 0;
         Point3 stillAnchor;
 
@@ -533,6 +568,7 @@ private:
         HeadBox head;
         float foregroundRatio = 0.0f;
         int headFrames = 0;
+        int clippedFrames = 0;
         int colorFrames = 0;
         ColorEvidence lastColor;
         float movedMm = 0.0f;
@@ -607,7 +643,8 @@ private:
     void SegmentBodies(const std::vector<Point>& points, const std::vector<Blob>& blobs,
                        const DepthFrame& frame, const SensorSettings& sensor,
                        BodySegmentation& result);
-    void PublishTracks();
+    void CutMergedObjects(std::vector<Cluster>& clusters, const std::vector<Point>& points);
+    void PublishTracks(const SensorSettings& sensor);
 
     ColorEvidence MeasureColor(const Blob& blob, const std::vector<Point>& points,
                                const DepthFrame& frame, float blobDepthMm) const;

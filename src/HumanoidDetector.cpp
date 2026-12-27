@@ -1203,7 +1203,8 @@ void HumanoidDetector::ClassifyBlob(Blob& blob, const SensorSettings& sensor) co
         if (blob.bottomAboveGroundMm > maximumBottomAboveFloorMm) { blob.reason = RejectReason::TooFarFromFloor; return; }
     }
 
-    if (blob.heightM < minimumPersonHeightM) { blob.reason = RejectReason::TooSmall; return; }
+    const float smallestHeightM = blob.topClipped ? std::min(minimumPersonHeightM, minimumClippedHeightM) : minimumPersonHeightM;
+    if (blob.heightM < smallestHeightM) { blob.reason = RejectReason::TooSmall; return; }
     if (blob.heightM > maximumPersonHeightM) { blob.reason = RejectReason::TooTall; return; }
     if (blob.widthM < minimumPersonWidthM) { blob.reason = RejectReason::TooNarrow; return; }
     if (blob.widthM > maximumPersonWidthM) { blob.reason = RejectReason::TooWide; return; }
@@ -1215,7 +1216,7 @@ void HumanoidDetector::ClassifyBlob(Blob& blob, const SensorSettings& sensor) co
     }
     if (blob.fillRatio < minimumFillRatio) { blob.reason = RejectReason::TooSparse; return; }
     if (blob.coreFillRatio < minimumCoreFillRatio) { blob.reason = RejectReason::TooSparse; return; }
-    if (blob.heightM < minimumHeightToWidth * blob.widthM) { blob.reason = RejectReason::PoorBodyShape; return; }
+    if (blob.heightM < (blob.topClipped ? 1.0f : minimumHeightToWidth) * blob.widthM) { blob.reason = RejectReason::PoorBodyShape; return; }
     if (blob.widthM > flatSheetWidthM && blob.depthM < flatSheetDepthM) { blob.reason = RejectReason::PoorBodyShape; return; }
 
     if (!allowNewPersonAtImageEdge && (blob.cluster.touchesLeft || blob.cluster.touchesRight)) {
@@ -1349,6 +1350,8 @@ std::vector<HumanoidDetector::Blob> HumanoidDetector::MeasureBlobs(
         if (blob.head.found && blob.widthM < minimumBodyToHeadRatio * blob.head.widthM) {
             blob.head.found = false;
         }
+        blob.topClipped = cluster.minY <= 2 * step;
+        if (blob.topClipped && blob.head.found) blob.head.found = false;
         {
             const float blobDepth = Percentile(depths, 0.5f);
             const float depthM = blobDepth / 1000.0f;
@@ -1576,7 +1579,12 @@ void HumanoidDetector::MatchTracks(std::vector<Blob>& blobs, const DepthFrame& f
             if (track.framesSinceHead > 8) track.head.found = false;
         }
 
-        if (blob.head.found) track.hasShownHead = true;
+        if (blob.topClipped && !blob.head.found) track.topClippedHold = 15;
+        else if (blob.head.found) track.topClippedHold = 0;
+        else if (track.topClippedHold > 0) --track.topClippedHold;
+        const bool headOutOfView = track.topClippedHold > 0;
+        if (blob.head.found || headOutOfView) track.hasShownHead = true;
+        if (headOutOfView) track.framesSinceFace = 0;
         const Point3 here = { track.x, track.y, track.z };
         if (wasHidden || Distance(here, track.stillAnchor) > stillnessToleranceMm) {
             track.stillAnchor = here;
@@ -1590,12 +1598,12 @@ void HumanoidDetector::MatchTracks(std::vector<Blob>& blobs, const DepthFrame& f
         }
         if (framesSinceStart > 150) track.maxForeground = std::max(track.maxForeground, blob.foregroundRatio);
         if (ignoreMotionFrames == 0) track.movedMm = std::max(track.movedMm, Distance(track.startPosition, here));
-        if (blob.color.available && blob.color.reliable) {
+        if (blob.color.available && blob.color.reliable && !headOutOfView) {
             track.skinHeadAverage = track.colourReliableFrames == 0 ? blob.color.skinInHead
                                                                     : Blend(track.skinHeadAverage, blob.color.skinInHead, 0.05f);
             ++track.colourReliableFrames;
         }
-        if (blob.color.available && blob.color.reliable) {
+        if (blob.color.available && blob.color.reliable && !headOutOfView) {
             track.skinLong = track.skinLong < 0.0f ? blob.color.skinInHead : Blend(track.skinLong, blob.color.skinInHead, 0.01f);
             if (track.colourReliableFrames >= 20 && track.skinHeadAverage >= everFaceSkin) track.framesSinceFace = 0;
             else if (track.framesSinceFace < 100000) ++track.framesSinceFace;
@@ -1817,6 +1825,7 @@ void HumanoidDetector::UpdateCandidates(std::vector<Blob>& blobs) {
         info.lastColor = blob.color;
         if (blob.color.supportsHuman) ++info.colorFrames;
         if (blob.head.found) ++info.headFrames;
+        if (blob.topClipped && !blob.head.found) ++info.clippedFrames;
         if (ignoreMotionFrames > 0) {
             info.firstPosition = blob.center;
         } else {
@@ -1859,9 +1868,14 @@ void HumanoidDetector::UpdateCandidates(std::vector<Blob>& blobs) {
         const bool hasMovementProof = it->movedMm >= movementToConfirmMm &&
                                       it->foregroundRatio >= 0.6f;
 
+        const bool hasClippedProof = it->clippedFrames >= framesToConfirmClipped &&
+                                     it->clippedFrames * 10 >= it->publicData.framesSeen * 8 &&
+                                     it->foregroundRatio >= 0.6f &&
+                                     it->publicData.framesSeen >= framesToConfirmClipped;
+
         const bool farCandidate = it->publicData.worldZmm > farNeedsMovementMm;
         const bool needsMovement = requireMovementToConfirm || farCandidate;
-        if (!seenLongEnough || !(needsMovement ? hasMovementProof : (hasHeadProof || hasMovementProof))) {
+        if (!seenLongEnough || !(needsMovement ? hasMovementProof : (hasHeadProof || hasMovementProof || hasClippedProof))) {
             ++it;
             continue;
         }
@@ -1899,7 +1913,8 @@ void HumanoidDetector::UpdateCandidates(std::vector<Blob>& blobs) {
         track.topAboveGroundMm = candidate.topAboveGroundMm;
         track.groundValid = candidate.groundValid;
         track.head = it->head;
-        track.hasShownHead = it->headFrames > 0;
+        track.hasShownHead = it->headFrames > 0 || it->clippedFrames > 0;
+        if (it->clippedFrames > 0) track.topClippedHold = 15;
         track.stillAnchor = { track.x, track.y, track.z };
         track.provisional = !roomKnown && !hasColorProof;
         track.colorFrames = it->colorFrames;
@@ -1909,6 +1924,7 @@ void HumanoidDetector::UpdateCandidates(std::vector<Blob>& blobs) {
         std::ostringstream why;
         why << "seen " << it->publicData.framesSeen << " frames. Head proof " << (hasHeadProof ? "YES" : "no")
             << " (head found in " << it->headFrames << " of those frames, need " << framesWithHeadToConfirm << " and half of all)"
+            << ". Head out of view proof " << (hasClippedProof ? "YES" : "no") << " (head above the picture in " << it->clippedFrames << " frames)"
             << ". Movement proof " << (hasMovementProof ? "YES" : "no") << " (moved " << it->movedMm << " mm, need "
             << movementToConfirmMm << ")"
             << ". In front of room: " << it->foregroundRatio * 100.0f << "% of points" << (roomKnown ? "" : " (room still being learned)")
@@ -1968,6 +1984,7 @@ void HumanoidDetector::UpdateCandidates(std::vector<Blob>& blobs) {
         info.lastColor = blob.color;
         info.colorFrames = blob.color.supportsHuman ? 1 : 0;
         info.headFrames = blob.head.found ? 1 : 0;
+        info.clippedFrames = (blob.topClipped && !blob.head.found) ? 1 : 0;
         candidates.push_back(info);
     }
 }
@@ -2106,6 +2123,198 @@ const char* HumanoidDetector::BodyPartName(BodyPart part) {
     }
 }
 
+void HumanoidDetector::CutMergedObjects(std::vector<Cluster>& clusters, const std::vector<Point>& points) {
+    const bool floorUsable = floor.valid && std::fabs(floor.normal.x) <= segmentation.maximumFloorSidewaysTilt;
+    Point3 up = { 0.0f, -1.0f, 0.0f };
+    if (floorUsable) up = floor.normal;
+    const Point3 cameraForward = { 0.0f, 0.0f, 1.0f };
+    const float along = Dot(cameraForward, up);
+    Point3 forward = Normalize({ cameraForward.x - up.x * along, cameraForward.y - up.y * along, cameraForward.z - up.z * along });
+    if (Length(forward) < 0.5f) forward = cameraForward;
+    const Point3 right = Normalize(Cross(forward, up));
+    auto heightOf = [&](const Point& p) { return floorUsable ? p.height : -p.position.y; };
+    auto cornersOf = [](Track::ObjectMemory& memory) {
+        for (const Point3& p : memory.samples) {
+            memory.minCorner = { std::min(memory.minCorner.x, p.x), std::min(memory.minCorner.y, p.y), std::min(memory.minCorner.z, p.z) };
+            memory.maxCorner = { std::max(memory.maxCorner.x, p.x), std::max(memory.maxCorner.y, p.y), std::max(memory.maxCorner.z, p.z) };
+        }
+    };
+    auto middleOf = [](const Track::ObjectMemory& m) {
+        return Point3{ (m.minCorner.x + m.maxCorner.x) * 0.5f, (m.minCorner.y + m.maxCorner.y) * 0.5f, (m.minCorner.z + m.maxCorner.z) * 0.5f };
+    };
+
+    std::vector<Cluster> leftovers;
+
+    for (Track& track : tracks) {
+        if (track.bodyHeightMm < 600.0f) continue;
+        if (!track.hasAxis) {
+            track.axisPoint = { track.x, track.y, track.z };
+            track.hasAxis = true;
+        }
+
+        const long trackArea = static_cast<long>(std::max(1, track.maxX - track.minX)) * std::max(1, track.maxY - track.minY);
+        int ownIndex = -1;
+        long bestOverlap = 0;
+        for (size_t ci = 0; ci < clusters.size(); ++ci) {
+            const Cluster& cl = clusters[ci];
+            const long ox = std::max(0, std::min(cl.maxX, track.maxX) - std::max(cl.minX, track.minX));
+            const long oy = std::max(0, std::min(cl.maxY, track.maxY) - std::max(cl.minY, track.minY));
+            if (ox * oy > bestOverlap) { bestOverlap = ox * oy; ownIndex = static_cast<int>(ci); }
+        }
+        if (ownIndex < 0 || bestOverlap * 100 < trackArea * 20) continue;
+        const Cluster own = clusters[static_cast<size_t>(ownIndex)];
+        const std::vector<int>& indices = own.pointIndices;
+        const size_t n = indices.size();
+        if (n < static_cast<size_t>(minimumPointCount)) continue;
+
+        for (Track::ObjectMemory& memory : track.nearbyObjects) ++memory.age;
+        for (size_t ci = 0; ci < clusters.size(); ++ci) {
+            if (static_cast<int>(ci) == ownIndex) continue;
+            const Cluster& other = clusters[ci];
+            const size_t count = other.pointIndices.size();
+            if (count < static_cast<size_t>(minimumFragmentPoints)) continue;
+            Track::ObjectMemory memory;
+            const size_t stride = std::max<size_t>(1, count / 120);
+            for (size_t k = 0; k < count; k += stride) memory.samples.push_back(points[static_cast<size_t>(other.pointIndices[k])].position);
+            memory.minCorner = memory.maxCorner = memory.samples.front();
+            cornersOf(memory);
+            if (memory.maxCorner.x - memory.minCorner.x < 250.0f || memory.maxCorner.y - memory.minCorner.y < 500.0f) continue;
+            bool someoneElse = false;
+            const long otherArea = static_cast<long>(std::max(1, other.maxX - other.minX)) * std::max(1, other.maxY - other.minY);
+            for (const Track& another : tracks) {
+                if (&another == &track || !(another.framesSinceFace < faceMemoryFrames || another.hasShownHead)) continue;
+                const long ox = std::max(0, std::min(other.maxX, another.maxX) - std::max(other.minX, another.minX));
+                const long oy = std::max(0, std::min(other.maxY, another.maxY) - std::max(other.minY, another.minY));
+                if (ox * oy * 100 >= otherArea * 30) { someoneElse = true; break; }
+            }
+            if (someoneElse) continue;
+            const Point3 middle = middleOf(memory);
+            if (std::fabs(middle.x - track.axisPoint.x) > 1800.0f || std::fabs(middle.z - track.axisPoint.z) > 1500.0f) continue;
+            bool replaced = false;
+            for (Track::ObjectMemory& old : track.nearbyObjects) {
+                if (Distance(middle, middleOf(old)) < 300.0f) { old = memory; replaced = true; break; }
+            }
+            if (!replaced) track.nearbyObjects.push_back(std::move(memory));
+        }
+        track.nearbyObjects.erase(std::remove_if(track.nearbyObjects.begin(), track.nearbyObjects.end(),
+                                                 [](const Track::ObjectMemory& m) { return m.age > 150; }), track.nearbyObjects.end());
+        while (track.nearbyObjects.size() > 6) {
+            auto oldest = std::max_element(track.nearbyObjects.begin(), track.nearbyObjects.end(),
+                                           [](const Track::ObjectMemory& a, const Track::ObjectMemory& b) { return a.age < b.age; });
+            track.nearbyObjects.erase(oldest);
+        }
+
+        const float bodyHeight = track.bodyHeightMm;
+        float baseHeight = 0.0f;
+        if (!floorUsable) {
+            baseHeight = 1.0e9f;
+            for (const int index : indices) baseHeight = std::min(baseHeight, heightOf(points[static_cast<size_t>(index)]));
+        }
+        const float axisLateral = Dot(track.axisPoint, right);
+        const float axisAhead = Dot(track.axisPoint, forward);
+
+        std::vector<char> foreign(n, 0);
+        std::vector<char> known(n, 0);
+        std::vector<float> radius(n), pointHeight(n);
+        for (size_t i = 0; i < n; ++i) {
+            const Point& p = points[static_cast<size_t>(indices[i])];
+            const float l = Dot(p.position, right) - axisLateral;
+            const float a = Dot(p.position, forward) - axisAhead;
+            radius[i] = std::sqrt(l * l + a * a);
+            pointHeight[i] = heightOf(p) - baseHeight;
+        }
+
+        const float reach = bodyReachFraction * bodyHeight + 0.5f * std::sqrt(track.velocityX * track.velocityX + track.velocityZ * track.velocityZ);
+        for (size_t i = 0; i < n; ++i) {
+            if (radius[i] > reach || pointHeight[i] > 1.30f * bodyHeight) foreign[i] = 1;
+        }
+
+        auto matches = [&](const Track::ObjectMemory& memory, const Point3& p) {
+            const float m = objectMatchMm;
+            if (p.x < memory.minCorner.x - m || p.x > memory.maxCorner.x + m || p.y < memory.minCorner.y - m || p.y > memory.maxCorner.y + m ||
+                p.z < memory.minCorner.z - m || p.z > memory.maxCorner.z + m) return false;
+            for (const Point3& sample : memory.samples) {
+                if (Distance(p, sample) <= m) return true;
+            }
+            return false;
+        };
+        std::vector<char> stillMerged(track.nearbyObjects.size(), 0);
+        for (size_t i = 0; i < n; ++i) {
+            const Point3& p = points[static_cast<size_t>(indices[i])].position;
+            for (size_t k = 0; k < track.nearbyObjects.size(); ++k) {
+                if (matches(track.nearbyObjects[k], p)) { known[i] = 1; stillMerged[k] = 1; break; }
+            }
+        }
+        for (size_t k = 0; k < stillMerged.size(); ++k) if (stillMerged[k]) track.nearbyObjects[k].age = 0;
+
+        std::vector<float> depths;
+        depths.reserve(n);
+        for (const int index : indices) depths.push_back(points[static_cast<size_t>(index)].position.z);
+        const float depthMetres = Percentile(depths, 0.5f) / 1000.0f;
+        const float area = static_cast<float>(n) * depthMetres * depthMetres;
+        const bool grew = track.areaFrames >= 20 && track.areaAverage > 0.0f && area > blobGrowthFactor * track.areaAverage;
+        if (grew && track.envelopeFrames >= 20) {
+            std::vector<size_t> extra;
+            for (size_t i = 0; i < n; ++i) {
+                if (foreign[i] || known[i]) continue;
+                const int band = std::clamp(static_cast<int>(pointHeight[i] / (1.3f * bodyHeight) * 8.0f), 0, 7);
+                if (radius[i] > track.radiusEnvelope[band] + 0.10f * bodyHeight) extra.push_back(i);
+            }
+            if (extra.size() >= 12) {
+                float minRadius = 1.0e9f, maxRadius = 0.0f, minHeight = 1.0e9f, maxHeight = -1.0e9f;
+                for (const size_t i : extra) {
+                    minRadius = std::min(minRadius, radius[i]); maxRadius = std::max(maxRadius, radius[i]);
+                    minHeight = std::min(minHeight, pointHeight[i]); maxHeight = std::max(maxHeight, pointHeight[i]);
+                }
+                const bool fat = (maxRadius - minRadius) > 0.30f * bodyHeight && (maxHeight - minHeight) > 0.40f * bodyHeight;
+                const bool huge = extra.size() * 100 > n * 35;
+                if (fat || huge) for (const size_t i : extra) foreign[i] = 1;
+            }
+        }
+
+        size_t byShape = 0;
+        for (size_t i = 0; i < n; ++i) byShape += (foreign[i] && !known[i]) ? 1u : 0u;
+        if (byShape * 100 > n * static_cast<size_t>(maximumRemovedFraction * 100.0f)) std::fill(foreign.begin(), foreign.end(), 0);
+        for (size_t i = 0; i < n; ++i) if (known[i]) foreign[i] = 1;
+        size_t removed = 0;
+        for (size_t i = 0; i < n; ++i) removed += foreign[i] ? 1u : 0u;
+        if (n - removed < static_cast<size_t>(minimumPointCount) || (n - removed) * 100 < n * 20) removed = 0;
+
+        if (removed > 0) {
+            Cluster kept, cutOut;
+            for (size_t i = 0; i < n; ++i) {
+                const Point& p = points[static_cast<size_t>(indices[i])];
+                if (foreign[i]) cutOut.Add(indices[i], p);
+                else kept.Add(indices[i], p);
+            }
+            kept.touchesLeft = own.touchesLeft; kept.touchesRight = own.touchesRight; kept.carved = own.carved;
+            clusters[static_cast<size_t>(ownIndex)] = std::move(kept);
+            if (static_cast<int>(cutOut.pointIndices.size()) >= minimumFragmentPoints) leftovers.push_back(std::move(cutOut));
+            continue;
+        }
+
+        track.areaAverage = track.areaFrames == 0 ? area : (grew ? track.areaAverage : 0.96f * track.areaAverage + 0.04f * area);
+        ++track.areaFrames;
+        if (!grew) {
+            float bandMax[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+            std::vector<float> xs, ys, zs;
+            for (size_t i = 0; i < n; ++i) {
+                const int band = std::clamp(static_cast<int>(pointHeight[i] / (1.3f * bodyHeight) * 8.0f), 0, 7);
+                bandMax[band] = std::max(bandMax[band], radius[i]);
+                if (pointHeight[i] >= 0.45f * bodyHeight && pointHeight[i] <= 0.80f * bodyHeight) {
+                    const Point3& p = points[static_cast<size_t>(indices[i])].position;
+                    xs.push_back(p.x); ys.push_back(p.y); zs.push_back(p.z);
+                }
+            }
+            for (int b = 0; b < 8; ++b) track.radiusEnvelope[b] = std::max(bandMax[b], track.radiusEnvelope[b] * 0.995f);
+            ++track.envelopeFrames;
+            if (xs.size() >= 20) track.axisPoint = { Percentile(xs, 0.5f), Percentile(ys, 0.5f), Percentile(zs, 0.5f) };
+        }
+    }
+
+    for (Cluster& leftover : leftovers) clusters.push_back(std::move(leftover));
+}
+
 void HumanoidDetector::SegmentBodies(const std::vector<Point>& points, const std::vector<Blob>& blobs,
                                      const DepthFrame& frame, const SensorSettings& sensor,
                                      BodySegmentation& result) {
@@ -2189,7 +2398,7 @@ void HumanoidDetector::SegmentBodies(const std::vector<Point>& points, const std
                 }
             }
         }
-        if (headHeight.size() < 6 && track.lastHeadValid && track.framesSinceHeadPos <= 90) {
+        if (headHeight.size() < 6 && track.lastHeadValid && track.framesSinceHeadPos <= 90 && track.topClippedHold == 0) {
             std::vector<float> copy = height;
             const float top = Percentile(copy, 0.995f);
             std::vector<size_t> candidates;
@@ -2319,7 +2528,21 @@ void HumanoidDetector::SegmentBodies(const std::vector<Point>& points, const std
         if (standingHeight < cfg.implausibleHeightBelowMm || standingHeight > cfg.implausibleHeightAboveMm) continue;
         if (track.planeRoughnessMm > 0.0f && track.planeRoughnessMm < minimumPlaneRoughnessMm) continue;
         bool blobTooShort = false;
-        {
+        const bool headOutOfView = !headUsed && track.topClippedHold > 0;
+        if (headUsed && track.bodyHeightGuessed) {
+            track.bodyHeightMm = standingHeight;
+            track.bodyHeightGuessed = false;
+            track.bodyHeightDisagree = 0;
+        }
+        if (headOutOfView) {
+            if (track.bodyHeightMm > 0.0f) {
+                standingHeight = track.bodyHeightMm;
+            } else {
+                standingHeight = std::max(standingHeight, defaultStandingHeightMm);
+                track.bodyHeightMm = standingHeight;
+                track.bodyHeightGuessed = true;
+            }
+        } else {
             if (track.bodyHeightMm <= 0.0f) {
                 track.bodyHeightMm = standingHeight;
                 track.bodyHeightDisagree = 0;
@@ -2435,7 +2658,7 @@ void HumanoidDetector::SegmentBodies(const std::vector<Point>& points, const std
         for (size_t i = 0; i < n; ++i) {
             const float h = height[i];
             const float sideways = lateral[i] - axisLateral;
-            bool inHead = h >= headBottom &&
+            bool inHead = !headOutOfView && h >= headBottom &&
                           std::fabs(lateral[i] - headLateralCenter) <= headHalfWidth &&
                           std::fabs(ahead[i] - headAheadCenter) <= cfg.headHalfDepthMm;
             if (!inHead && headUsed) inHead = Distance(points[static_cast<size_t>(indices[i])].position, headCentroid) <= 105.0f;
@@ -2588,6 +2811,7 @@ void HumanoidDetector::SegmentBodies(const std::vector<Point>& points, const std
         person.heightMm = H;
         person.airborneMm = airborneMm;
         person.headUsed = headUsed;
+        person.headOutOfView = headOutOfView;
         person.nearMm = nearMm;
         person.farMm = farMm;
 
@@ -2717,7 +2941,7 @@ void HumanoidDetector::SegmentBodies(const std::vector<Point>& points, const std
     }
 }
 
-void HumanoidDetector::PublishTracks() {
+void HumanoidDetector::PublishTracks(const SensorSettings& sensor) {
     publishedPeople.clear();
     publishedPeople.reserve(tracks.size());
 
@@ -2736,6 +2960,17 @@ void HumanoidDetector::PublishTracks() {
         person.topAboveGroundMm = track.topAboveGroundMm;
         person.suspectedFurniture = track.framesAlive > 60 && !(track.framesSinceFace < faceMemoryFrames) &&
                                     ((track.localisedFrames > 60 && track.skinHeadAverage < 0.10f) || (track.maxForeground < backgroundForegroundMax && track.localisedFrames > 45));
+        {
+            const float margin = distanceHysteresisMm;
+            const bool wasClose = track.distanceStatus == Humanoid::DistanceStatus::TooClose;
+            const bool wasFar = track.distanceStatus == Humanoid::DistanceStatus::TooFar;
+            const float nearEdge = sensor.goodNearMm + (wasClose ? margin : 0.0f);
+            const float farEdge = sensor.goodFarMm - (wasFar ? margin : 0.0f);
+            if (track.topClippedHold > 0 || track.z < nearEdge) track.distanceStatus = Humanoid::DistanceStatus::TooClose;
+            else if (track.z > farEdge) track.distanceStatus = Humanoid::DistanceStatus::TooFar;
+            else track.distanceStatus = Humanoid::DistanceStatus::Good;
+            person.distanceStatus = track.distanceStatus;
+        }
         person.groundValid = track.groundValid;
         person.head = track.head;
         person.framesSinceSeen = track.framesSinceSeen;
@@ -2844,6 +3079,7 @@ const std::vector<HumanoidDetector::TrackedPerson>& HumanoidDetector::Update(con
     }), clusters.end());
     TRACE_LOCAL(stage.clustersBigEnough = static_cast<int>(clusters.size()));
     clusters = SplitWideClusters(clusters, points);
+    if (rejectMergedObjects) CutMergedObjects(clusters, points);
     TRACE_LOCAL(stage.clustersAfterSplit = static_cast<int>(clusters.size()));
 
     std::vector<Blob> blobs = MeasureBlobs(clusters, points, frame, sensor);
@@ -2873,7 +3109,7 @@ const std::vector<HumanoidDetector::TrackedPerson>& HumanoidDetector::Update(con
     latestSegmentation = std::move(bodies);
 
     RebuildPublicCandidates();
-    PublishTracks();
+    PublishTracks(sensor);
     return publishedPeople;
 }
 

@@ -26,6 +26,17 @@ namespace OnlyKinect {
     public enum OkImageFormat { Png = 0, Bmp = 1, RawRgb = 2, RawRgba = 3 }
     public enum DepthPipeline { Auto = 0, Cpu = 1, OpenGL = 2, OpenCL = 3, Cuda = 4, Metal = 5 }
 
+    public enum DistanceStatus {
+        Good = 0,
+        TooClose = 1,
+        TooFar = 2
+    }
+
+    public enum TrackingMode {
+        Performance = 0,
+        Quality = 1
+    }
+
     public enum FollowMotion {
         Off = 0,
         FloorFirst = 1,
@@ -155,6 +166,9 @@ namespace OnlyKinect {
         public float heightMeters;
         public int hiddenFrames;
         public int hasSkeleton;
+        public int distanceStatus;
+
+        public DistanceStatus DistanceStatus { get { return (DistanceStatus)distanceStatus; } }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -218,7 +232,7 @@ namespace OnlyKinect {
         public const int JointCount = 25;
         public const int BoneCount = 22;
         public const int MaxPersonId = 63;
-        public const int ExpectedApiVersion = 4;
+        public const int ExpectedApiVersion = 5;
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void OkLogCallback(int level, IntPtr message, IntPtr user);
@@ -276,6 +290,8 @@ namespace OnlyKinect {
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] public static extern int okTracker_IsRunning(IntPtr tracker);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] public static extern int okTracker_SetEstimateSkeletons(IntPtr tracker, int enabled);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] public static extern int okTracker_SetHandStates(IntPtr tracker, int enabled);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] public static extern int okTracker_SetTrackingMode(IntPtr tracker, int mode);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] public static extern int okTracker_GetTrackingMode(IntPtr tracker);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] public static extern int okTracker_SetFollowMotion(IntPtr tracker, int mode);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] public static extern int okTracker_SetDetectionRange(IntPtr tracker, float minMeters, float maxMeters);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] public static extern int okTracker_SetFrameRate(IntPtr tracker, int framesPerSecond);
@@ -575,6 +591,18 @@ namespace OnlyKinect {
             return pixels;
         }
 
+        public bool GetDepth(ref ushort[] buffer, out OkFrameInfo info) {
+            int result = Native.okStream_GetDepthFrame(Handle, buffer, buffer == null ? 0 : buffer.Length, out info);
+
+            if (result == (int)OkResult.BufferTooSmall || (result == (int)OkResult.Success && buffer != null && buffer.Length != info.width * info.height && info.width > 0)) {
+                buffer = new ushort[info.width * info.height];
+                result = Native.okStream_GetDepthFrame(Handle, buffer, buffer.Length, out info);
+            }
+
+            Native.Check(result);
+            return info.width > 0 && info.height > 0 && buffer != null && buffer.Length == info.width * info.height;
+        }
+
         public byte[] GetColor(int channels, out OkFrameInfo info) {
             int first = Native.okStream_GetColorFrame(Handle, channels, null, 0, out info);
             if (first != (int)OkResult.BufferTooSmall) { Native.Check(first); return new byte[0]; }
@@ -690,6 +718,11 @@ namespace OnlyKinect {
         public bool EstimateSkeletons { set { Native.Check(Native.okTracker_SetEstimateSkeletons(Handle, value ? 1 : 0)); } }
         public bool HandStates { set { Native.Check(Native.okTracker_SetHandStates(Handle, value ? 1 : 0)); } }
 
+        public TrackingMode TrackingMode {
+            get { return (TrackingMode)Native.okTracker_GetTrackingMode(Handle); }
+            set { Native.Check(Native.okTracker_SetTrackingMode(Handle, (int)value)); }
+        }
+
         public FollowMotion FollowMotion { set { Native.Check(Native.okTracker_SetFollowMotion(Handle, (int)value)); } }
 
         public void SetDetectionRange(float minMeters, float maxMeters) {
@@ -760,13 +793,17 @@ namespace OnlyKinect {
         OkPerson[] personBuffer = new OkPerson[8];
         OkSkeleton[] skeletonBuffer = new OkSkeleton[8];
 
+        private const long NativeBytesPerFrame = 2L * 1024 * 1024;
+
         internal TrackerFrame(IntPtr handle, HumanoidTracker tracker) {
             this.handle = handle;
             this.tracker = tracker;
+            GC.AddMemoryPressure(NativeBytesPerFrame);
         }
 
         protected override void DestroyHandle(IntPtr toDestroy) {
             Native.okFrame_Release(toDestroy);
+            GC.RemoveMemoryPressure(NativeBytesPerFrame);
         }
 
         public HumanoidTracker Tracker { get { return tracker; } }
@@ -788,6 +825,22 @@ namespace OnlyKinect {
             OkPerson[] result = new OkPerson[Math.Min(count, personBuffer.Length)];
             Array.Copy(personBuffer, result, result.Length);
             return result;
+        }
+
+        public DistanceStatus GetDistanceStatus(int personId) {
+            int count = Native.Check(Native.okFrame_GetPeople(Handle, personBuffer, personBuffer.Length));
+            if (count > personBuffer.Length) {
+                personBuffer = new OkPerson[count];
+                count = Native.Check(Native.okFrame_GetPeople(Handle, personBuffer, personBuffer.Length));
+            }
+
+            for (int i = 0; i < Math.Min(count, personBuffer.Length); i++) {
+                if (personBuffer[i].id == personId) {
+                    return personBuffer[i].DistanceStatus;
+                }
+            }
+
+            return DistanceStatus.Good;
         }
 
         public OkSkeleton[] GetSkeletons() {
@@ -862,6 +915,19 @@ namespace OnlyKinect {
             ushort[] pixels = new ushort[info.width * info.height];
             Native.Check(Native.okSegmentation_GetDepth(Handle, selection.ids, selection.Count, flags, pixels, pixels.Length, out info));
             return pixels;
+        }
+
+        public bool GetDepth(PersonSelection selection, bool crop, ref ushort[] buffer, out OkFrameInfo info) {
+            int flags = crop ? 1 : 0;
+            int result = Native.okSegmentation_GetDepth(Handle, selection.ids, selection.Count, flags, buffer, buffer == null ? 0 : buffer.Length, out info);
+
+            if (result == (int)OkResult.BufferTooSmall || (result == (int)OkResult.Success && buffer != null && buffer.Length != info.width * info.height && info.width > 0)) {
+                buffer = new ushort[info.width * info.height];
+                result = Native.okSegmentation_GetDepth(Handle, selection.ids, selection.Count, flags, buffer, buffer.Length, out info);
+            }
+
+            Native.Check(result);
+            return info.width > 0 && info.height > 0 && buffer != null && buffer.Length == info.width * info.height;
         }
 
         public byte[] GetColor(PersonSelection selection, bool crop, int channels, out OkFrameInfo info) {

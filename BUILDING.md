@@ -22,7 +22,7 @@ The rest of this page is the manual route.
 OnlyKinect is compiled **against** the Kinect libraries on your machine:
 
 - **libfreenect** (Kinect V1) and **libfreenect2** (Kinect V2). Each is optional: build with the one(s) you have.
-- Which Kinect V2 **depth pipelines** the library contains (CPU, OpenGL, OpenCL, **CUDA**) is exactly what *your libfreenect2* was
+- Which Kinect V2 **depth pipelines** the library contains (CPU, OpenGL, OpenCL, **CUDA**, Metal) is exactly what *your libfreenect2* was
   built with. So "with CUDA" means: build libfreenect2 with CUDA, then build OnlyKinect against it. "Without CUDA" means: build it
   against a libfreenect2 without CUDA, or add `-DONLYKINECT_V2_CUDA=OFF`.
 - CMake prints what it found: `Kinect V2 depth pipelines in this library: CPU, OpenGL, CUDA`.
@@ -37,7 +37,7 @@ Common options (all platforms)
 | `-DLIBFREENECT2_ROOT=<dir>` | where libfreenect2 is installed (it contains `include/libfreenect2/` and `lib/`) |
 | `-DLIBFREENECT_ROOT=<dir>` | where libfreenect (V1) is installed |
 | `-DONLYKINECT_ENABLE_V1=AUTO\|ON\|OFF`, `-DONLYKINECT_ENABLE_V2=...` | use a backend when found / require it / leave it out |
-| `-DONLYKINECT_V2_CUDA=AUTO\|OFF`, `_OPENCL`, `_OPENGL` | leave a pipeline out even if libfreenect2 has it |
+| `-DONLYKINECT_V2_CUDA=AUTO\|OFF`, `_OPENCL`, `_OPENGL`, `_METAL` | leave a pipeline out even if libfreenect2 has it |
 | `-DONLYKINECT_OUTPUT_SUFFIX=-cuda` | `libonlykinect-cuda.so`, to keep builds apart |
 | `-DONLYKINECT_BUILD_STATIC=ON` | also a static library with the C++ classes |
 | `-DONLYKINECT_BUILD_EXAMPLES=ON` | `examples/hello.c` and (with static) `examples/cpp/ClassesDemo.cpp` |
@@ -115,19 +115,19 @@ OnlyKinect's own GPU code has a macOS version written for **Metal** (`src/MetalA
 OnlyKinect was tested on macOS (Apple Silicon) with a Kinect V2 using the Metal depth pipeline.
 
 ```bash
-brew install cmake pkg-config libusb glfw jpeg-turbo sdl2 libfreenect libfreenect2
+brew install cmake pkg-config libusb glfw jpeg-turbo sdl2 libfreenect hbmartin/tap/libfreenect2-metal
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release          # Homebrew's prefix is found automatically; else set LIBFREENECT2_ROOT
 cmake --build build -j
 ```
 
 The result is `build/libonlykinect.dylib` (run path `@loader_path`). Build for the architecture you run (arm64 or x86_64) and
-use libraries of the same one. Prefer the OpenCL or OpenGL pipeline if it works on your Mac (the CPU one is the slowest); pick it
+use libraries of the same one. Prefer the Metal pipeline (it needs the libfreenect2-metal build above), or OpenCL / OpenGL, if it works on your Mac (the CPU one is the slowest); pick it
 at run time (below).
 
 ## Choosing the pipeline at run time
 
 The library contains whatever pipelines it was built with (`okLibrary_GetPipelines()` / `OnlyKinectLibrary.AvailablePipelines`).
-`Auto` tries CUDA, OpenGL, OpenCL, then CPU; an unavailable choice falls back to the CPU. Set it BEFORE the first stream opens
+`Auto` tries CUDA, Metal, OpenGL, OpenCL, then CPU; an unavailable choice falls back to the CPU. Set it BEFORE the first stream opens
 the device:
 
 ```c

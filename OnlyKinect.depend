@@ -16,7 +16,7 @@
 	<memory>
 	<vector>
 
-1796370162 /home/adixqa/codeblocks/OnlyKinect/include/HumanoidDetector.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/HumanoidDetector.h
 	"Humanoid.h"
 	"KinectFrames.h"
 	<array>
@@ -26,7 +26,7 @@
 	<string>
 	<vector>
 
-1796370162 /home/adixqa/codeblocks/OnlyKinect/include/Humanoid.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/Humanoid.h
 	<array>
 	<cstddef>
 
@@ -60,7 +60,7 @@
 	"Humanoid.h"
 	<algorithm>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/HumanoidDetector.cpp
+1798386010 source:/home/adixqa/codeblocks/OnlyKinect/src/HumanoidDetector.cpp
 	"HumanoidDetector.h"
 	"CudaAccel.h"
 	"Trace.h"
@@ -82,7 +82,7 @@
 	<string>
 	<vector>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/HumanoidTracker.cpp
+1798386010 source:/home/adixqa/codeblocks/OnlyKinect/src/HumanoidTracker.cpp
 	"HumanoidTracker.h"
 	"Trace.h"
 	<cstdlib>
@@ -92,8 +92,9 @@
 	<algorithm>
 	<cmath>
 	<chrono>
+	<iterator>
 
-1796475470 /home/adixqa/codeblocks/OnlyKinect/include/HumanoidTracker.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/HumanoidTracker.h
 	"KinectDevice.h"
 	"KinectHandler.h"
 	"KinectStream.h"
@@ -117,7 +118,7 @@
 	<chrono>
 	<memory>
 
-1796370162 /home/adixqa/codeblocks/OnlyKinect/include/KinectDevice.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/KinectDevice.h
 	<string>
 	<functional>
 	"OnlyKinectConfig.h"
@@ -157,12 +158,14 @@
 
 1781442203 /home/adixqa/libfreenect2/include/libfreenect2/led_settings.h
 
-1796370162 /home/adixqa/codeblocks/OnlyKinect/include/KinectHandler.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/KinectHandler.h
 	<vector>
 	<functional>
+	<memory>
 	"KinectDevice.h"
 
-1796370162 /home/adixqa/codeblocks/OnlyKinect/include/KinectStream.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/KinectStream.h
+	<chrono>
 	"KinectHandler.h"
 	"KinectDevice.h"
 	"KinectFrames.h"
@@ -181,7 +184,7 @@
 	<libfreenect2/config.h>
 	<libfreenect2/frame_listener.hpp>
 
-1796475470 /home/adixqa/codeblocks/OnlyKinect/include/MotorPlanner.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/MotorPlanner.h
 	<algorithm>
 	<cmath>
 
@@ -221,7 +224,7 @@
 1796370162 /home/adixqa/codeblocks/OnlyKinect/include/OkLog.h
 	<ostream>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/KinectDevice.cpp
+1798386010 source:/home/adixqa/codeblocks/OnlyKinect/src/KinectDevice.cpp
 	"KinectDevice.h"
 	"OkLog.h"
 	<algorithm>
@@ -233,7 +236,7 @@
 	<exception>
 	<libfreenect2/packet_pipeline.h>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/KinectHandler.cpp
+1798386010 source:/home/adixqa/codeblocks/OnlyKinect/src/KinectHandler.cpp
 	"KinectHandler.h"
 	"OkLog.h"
 	<iostream>
@@ -241,7 +244,7 @@
 	<libfreenect.h>
 	<vector>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/KinectStream.cpp
+1798386010 source:/home/adixqa/codeblocks/OnlyKinect/src/KinectStream.cpp
 	"KinectStream.h"
 	"OkLog.h"
 	<libfreenect2/registration.h>
@@ -262,7 +265,7 @@
 	"LedIndicator.h"
 	<cstdint>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/Main.cpp
+1798386010 source:/home/adixqa/codeblocks/OnlyKinect/src/Main.cpp
 	"Main.h"
 	"OkLog.h"
 	"KinectHandler.h"
@@ -275,7 +278,7 @@
 	<chrono>
 	<atomic>
 
-1796370162 /home/adixqa/codeblocks/OnlyKinect/include/PreviewWindow.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/PreviewWindow.h
 	"KinectFrames.h"
 	"HumanoidDetector.h"
 	"SkeletonEstimator.h"
@@ -669,7 +672,7 @@
 	<streambuf>
 	<string>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/OnlyKinectApi.cpp
+1798390996 source:/home/adixqa/codeblocks/OnlyKinect/src/OnlyKinectApi.cpp
 	"OnlyKinect.h"
 	"BodyCutout.h"
 	"FrameStream.h"
@@ -692,7 +695,7 @@
 	<thread>
 	<vector>
 
-1796370162 /home/adixqa/codeblocks/OnlyKinect/include/OnlyKinect.h
+1798386010 /home/adixqa/codeblocks/OnlyKinect/include/OnlyKinect.h
 	<stdint.h>
 
 1796330690 /home/adixqa/codeblocks/OnlyKinect/src/SkeletonPost.h
@@ -705,8 +708,9 @@
 	<algorithm>
 	<array>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/PreviewWindow.cpp
+1798386010 source:/home/adixqa/codeblocks/OnlyKinect/src/PreviewWindow.cpp
 	"PreviewWindow.h"
+	"BodyCutout.h"
 	<string>
 	<algorithm>
 	<cmath>
@@ -729,7 +733,7 @@
 	<string>
 	<zlib.h>
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/SkeletonEstimator.cpp
+1798386010 source:/home/adixqa/codeblocks/OnlyKinect/src/SkeletonEstimator.cpp
 	"SkeletonEstimator.h"
 	"Trace.h"
 	<algorithm>
@@ -742,7 +746,7 @@
 
 1796330690 /home/adixqa/codeblocks/OnlyKinect/src/TraceSettings.inc
 
-1796330690 source:/home/adixqa/codeblocks/OnlyKinect/src/SkeletonPost.cpp
+1796977283 source:/home/adixqa/codeblocks/OnlyKinect/src/SkeletonPost.cpp
 	"SkeletonPost.h"
 	<algorithm>
 	<cmath>

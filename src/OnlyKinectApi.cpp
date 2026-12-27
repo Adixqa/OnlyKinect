@@ -78,7 +78,7 @@ struct OkTracker {
 };
 
 namespace {
-    const char* kVersion = "2.1.4";
+    const char* kVersion = "2.2.7";
 
     thread_local std::string lastError;
     thread_local bool failedInThisCall = false;
@@ -576,6 +576,19 @@ int okTracker_SetEstimateSkeletons(OkTracker* tracker, int enabled) {
     return Guard([&]() -> int { if (!tracker) return OK_ERR_INVALID_ARGUMENT; tracker->tracker->SetEstimateSkeletons(enabled != 0); return OK_SUCCESS; });
 }
 
+int okTracker_SetTrackingMode(OkTracker* tracker, int mode) {
+    return Guard([&]() -> int {
+        if (!tracker || (mode != OK_TRACKING_PERFORMANCE && mode != OK_TRACKING_QUALITY)) return OK_ERR_INVALID_ARGUMENT;
+        tracker->tracker->SetTrackingMode(mode == OK_TRACKING_QUALITY ? HumanoidTracker::TrackingMode::Quality : HumanoidTracker::TrackingMode::Performance);
+        return OK_SUCCESS;
+    });
+}
+
+int okTracker_GetTrackingMode(OkTracker* tracker) {
+    if (!tracker) return OK_TRACKING_PERFORMANCE;
+    return tracker->tracker->GetTrackingMode() == HumanoidTracker::TrackingMode::Quality ? OK_TRACKING_QUALITY : OK_TRACKING_PERFORMANCE;
+}
+
 int okTracker_SetHandStates(OkTracker* tracker, int enabled) {
     return Guard([&]() -> int { if (!tracker) return OK_ERR_INVALID_ARGUMENT; tracker->tracker->SetHandStatesEnabled(enabled != 0); return OK_SUCCESS; });
 }
@@ -713,6 +726,7 @@ int okFrame_GetPeople(OkFrame* frame, OkPerson* people, int capacity) {
             o.distanceMeters = p.depthMm / 1000.0f;
             o.heightMeters = p.groundValid ? p.topAboveGroundMm / 1000.0f : 0.0f;
             o.hiddenFrames = p.framesSinceSeen;
+            o.distanceStatus = static_cast<int32_t>(p.distanceStatus);
             if (frame->result->skeletons) for (const auto& s : *frame->result->skeletons) if (s.valid && s.id == p.id) o.hasSkeleton = 1;
         }
         return static_cast<int>(list.size());

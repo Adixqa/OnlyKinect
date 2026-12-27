@@ -62,6 +62,12 @@ public:
         Tracked
     };
 
+    enum class DistanceStatus {
+        Good,
+        TooClose,
+        TooFar
+    };
+
     enum class HandState {
         Unknown,
         Open,
@@ -163,6 +169,9 @@ public:
     float GetCenterAboveGroundMm() const;
     float GetTopAboveGroundMm() const;
 
+    DistanceStatus GetDistanceStatus() const { return distanceStatus; }
+    void SetDistanceStatus(DistanceStatus status) { distanceStatus = status; }
+
     void SetID(int newID);
     void SetTracked(bool tracked);
 
@@ -202,6 +211,7 @@ private:
     float bottomAboveGroundMm = 0.0f;
     float centerAboveGroundMm = 0.0f;
     float topAboveGroundMm = 0.0f;
+    DistanceStatus distanceStatus = DistanceStatus::Good;
 };
 
 #endif

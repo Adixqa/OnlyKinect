@@ -36,8 +36,12 @@ namespace MotorPlanner {
         return std::clamp(static_cast<double>(imageShift) * 18.0, -2.5, 2.5);
     }
 
-    constexpr double floorSearchLowestAngle = -15.0;
-    constexpr double floorSearchStepDegrees = 2.0;
+    constexpr double searchAngles[] = { 0.0, -8.0, -15.0, 8.0, 15.0 };
+
+    inline double IdleAngleDegrees(float cameraHeightMm) {
+        const double degrees = std::atan2(900.0 - cameraHeightMm, 2500.0) * 180.0 / 3.14159265358979323846;
+        return std::clamp(degrees, -20.0, 20.0);
+    }
 }
 
 #endif

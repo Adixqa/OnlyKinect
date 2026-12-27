@@ -45,6 +45,10 @@ class HumanoidTracker {
         std::shared_ptr<const FrameResult> GetFrameResult();
 
         void SetHandStatesEnabled(bool enabled) { handStatesEnabled = enabled; }
+
+        enum class TrackingMode { Performance = 0, Quality = 1 };
+        void SetTrackingMode(TrackingMode mode) { trackingMode = static_cast<int>(mode); }
+        TrackingMode GetTrackingMode() const { return static_cast<TrackingMode>(trackingMode.load()); }
         void SetDetectionRange(float minMm, float maxMm) { pendingMinMm = minMm; pendingMaxMm = maxMm; rangeChanged = true; }
 
         void SetTargetFrameRate(int framesPerSecond) { targetFrameRate = (std::max)(0, framesPerSecond); }
@@ -152,6 +156,7 @@ class HumanoidTracker {
         std::atomic<int> targetFrameRate{30};
         std::chrono::steady_clock::time_point nextFrameTime{};
         std::atomic<bool> handStatesEnabled{true};
+        std::atomic<int> trackingMode{0};
         std::atomic<bool> rangeChanged{false};
         std::atomic<float> pendingMinMm{500.0f};
         std::atomic<float> pendingMaxMm{6000.0f};
@@ -168,6 +173,9 @@ class HumanoidTracker {
         std::chrono::steady_clock::time_point lastFollowMotionUpdate;
         bool followMotionHasRun = false;
         float followMotionReferenceHeadHeightMm = 0.0f;
+        std::chrono::steady_clock::time_point noPeopleSince;
+        std::chrono::steady_clock::time_point lastSearchMove;
+        size_t searchAngleIndex = 0;
 
         void ResetFollowMotionReference();
         void MoveMotorTo(double angleDegrees);
