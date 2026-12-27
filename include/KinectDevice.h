@@ -28,6 +28,9 @@ typedef struct _freenect_device freenect_device;
 #if defined(LIBFREENECT2_WITH_OPENGL_SUPPORT) && !defined(ONLYKINECT_DISABLE_OPENGL)
 #define ONLYKINECT_PIPELINE_OPENGL 1
 #endif
+#if defined(LIBFREENECT2_WITH_METAL_SUPPORT) && !defined(ONLYKINECT_DISABLE_METAL)
+#define ONLYKINECT_PIPELINE_METAL 1
+#endif
 #else
 namespace libfreenect2 {
     class Freenect2;
@@ -95,7 +98,8 @@ class KinectDevice {
             Cpu = 1,
             OpenGL = 2,
             OpenCL = 3,
-            Cuda = 4
+            Cuda = 4,
+            Metal = 5
         };
 
         static unsigned AvailablePipelines();

@@ -60,7 +60,8 @@ typedef enum OkDepthPipeline {
     OK_PIPELINE_CPU = 1,
     OK_PIPELINE_OPENGL = 2,
     OK_PIPELINE_OPENCL = 3,
-    OK_PIPELINE_CUDA = 4
+    OK_PIPELINE_CUDA = 4,
+    OK_PIPELINE_METAL = 5
 } OkDepthPipeline;
 
 typedef enum OkTrackingState {

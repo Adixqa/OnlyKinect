@@ -110,8 +110,9 @@ together; the architecture (x64) must match your program. For a non-CUDA DLL use
 
 ## macOS
 
-CUDA does not exist on macOS, so the Kinect V2 depth pipeline is the CPU one or (deprecated by Apple, but present) OpenCL / OpenGL.
+On macOS, Kinect V2 depth decoding can use Metal, or fall back to the CPU pipeline or (deprecated by Apple, but present) OpenCL / OpenGL.
 OnlyKinect's own GPU code has a macOS version written for **Metal** (`src/MetalAccel.mm`), which CMake builds by default (`-DONLYKINECT_METAL=AUTO`).
+OnlyKinect was tested on macOS (Apple Silicon) with a Kinect V2 using the Metal depth pipeline.
 
 ```bash
 brew install cmake pkg-config libusb glfw jpeg-turbo sdl2 libfreenect libfreenect2

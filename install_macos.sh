@@ -68,11 +68,12 @@ PREFIX="$("$BREW" --prefix)"
 
 log "Installing libraries with Homebrew"
 "$BREW" update >/dev/null || warn "brew update failed, continuing"
-"$BREW" install cmake ninja pkg-config libusb glfw jpeg-turbo sdl2 libfreenect libfreenect2
+# libfreenect2-metal comes from the third-party, non-official hbmartin/tap.
+"$BREW" install cmake ninja pkg-config libusb glfw jpeg-turbo sdl2 libfreenect hbmartin/tap/libfreenect2-metal
 if [ "$BUNDLE" -eq 1 ]; then "$BREW" install dylibbundler; fi
 
 LIBFREENECT_ROOT="$("$BREW" --prefix libfreenect)"
-LIBFREENECT2_ROOT="$("$BREW" --prefix libfreenect2)"
+LIBFREENECT2_ROOT="$("$BREW" --prefix libfreenect2-metal)"
 
 build_onlykinect() {
     local metal="$1"

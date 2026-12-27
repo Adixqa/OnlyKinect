@@ -24,7 +24,7 @@ namespace OnlyKinect {
     public enum OkFacing { Toward = 0, Away = 1, Sideways = 2 }
     public enum OkSide { Left = 0, Right = 1 }
     public enum OkImageFormat { Png = 0, Bmp = 1, RawRgb = 2, RawRgba = 3 }
-    public enum DepthPipeline { Auto = 0, Cpu = 1, OpenGL = 2, OpenCL = 3, Cuda = 4 }
+    public enum DepthPipeline { Auto = 0, Cpu = 1, OpenGL = 2, OpenCL = 3, Cuda = 4, Metal = 5 }
 
     public enum FollowMotion {
         Off = 0,
