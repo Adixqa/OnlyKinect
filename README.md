@@ -5,18 +5,12 @@ Cross platform person detection and skelatal tracking for the **Kinect V1** (Xbo
 - up to 6 people, 23 joints in 3D space, confidence and tracking state per joint
 - **hand state** per hand: open / closed / unknown
 
-## What is new in 2.2.7
+## What is new in 2.2.8
 
-- **Tracking improvements** Better body part segmentation and proper handling when a head is out of view.
+- **Tracking improvements** Removed new segmentation implementation added in patch 2.2.7 which caused body segmentation to have holes and degrade.
+Software also now has segmentation memory which allows for far more accurate body segmentation (which translates into better skeletal tracking).
 
-- **Distance status.** Every person has a `DistanceStatus` of `Good`, `TooClose` or `TooFar`: `Humanoid::GetDistanceStatus()` in C++,
-  `OkPerson.distanceStatus` in C, `OkPerson.DistanceStatus` and `TrackerFrame.GetDistanceStatus(personId)` in C#. A person is too close
-  when nearer than the good range of the sensor (V1 1.0 m to 3.8 m, V2 0.7 m to 4.2 m, set in `HumanoidDetector::v1` and `v2`) or when the head
-  is out of view, and too far beyond that range. The answer changes only after a 12 cm margin so it does not flicker.
-
-- **Tracking modes.** `TrackingMode.Performance` (default) lowers the skeleton effort when frames run slow, `TrackingMode.Quality` never does.
-
-- **Preview app.** D cycles the depth view: full depth, people only, no depth (skeletons only).
+If you're using 2.2.7 in your project please update, the segmentation regression in that version is a huge issue.
 
 ## Pipeline
 

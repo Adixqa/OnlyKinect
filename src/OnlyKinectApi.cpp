@@ -78,7 +78,7 @@ struct OkTracker {
 };
 
 namespace {
-    const char* kVersion = "2.2.7";
+    const char* kVersion = "2.2.8";
 
     thread_local std::string lastError;
     thread_local bool failedInThisCall = false;

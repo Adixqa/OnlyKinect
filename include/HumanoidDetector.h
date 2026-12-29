@@ -3,6 +3,7 @@
 
 #include "Humanoid.h"
 #include "KinectFrames.h"
+#include "LimbMemory.h"
 
 #include <array>
 #include <cstdint>
@@ -210,6 +211,8 @@ public:
         float maximumBodyWidth = 0.55f;
         float implausibleHeightBelowMm = 700.0f;
         float implausibleHeightAboveMm = 2250.0f;
+
+        bool trackLimbOcclusion = true;
     };
 
     HumanoidDetector();
@@ -240,12 +243,6 @@ public:
     SensorSettings v1 = { 4, 70.0f, 6.0f, 45.0f, 8.0f, 45.0f, 5.0f, 700.0f, 4300.0f, 1000.0f, 3800.0f };
     SensorSettings v2 = { 2, 55.0f, 3.0f, 35.0f, 3.0f, 35.0f, 2.5f, 500.0f, 5000.0f, 700.0f, 4200.0f };
     float distanceHysteresisMm = 120.0f;
-
-    bool rejectMergedObjects = true;
-    float bodyReachFraction = 0.65f;
-    float objectMatchMm = 70.0f;
-    float blobGrowthFactor = 1.30f;
-    float maximumRemovedFraction = 0.35f;
 
     int minimumPointCount = 40;
 
@@ -505,19 +502,6 @@ private:
         bool hasShownHead = false;
         Humanoid::DistanceStatus distanceStatus = Humanoid::DistanceStatus::Good;
 
-        struct ObjectMemory {
-            std::vector<Point3> samples;
-            Point3 minCorner = { 0.0f, 0.0f, 0.0f };
-            Point3 maxCorner = { 0.0f, 0.0f, 0.0f };
-            int age = 0;
-        };
-        float areaAverage = 0.0f;
-        int areaFrames = 0;
-        float radiusEnvelope[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-        int envelopeFrames = 0;
-        bool hasAxis = false;
-        Point3 axisPoint = { 0.0f, 0.0f, 0.0f };
-        std::vector<ObjectMemory> nearbyObjects;
         int topClippedHold = 0;
         bool bodyHeightGuessed = false;
         int framesStill = 0;
@@ -551,6 +535,7 @@ private:
         float sitShiftMm = 0.0f;
         int sitMissed = 0;
         float groundHeadMm = 0.0f;
+        LimbMemory limbMemory;
 
         int framesInOpening = 0;
         int matchedBlob = -1;
@@ -643,7 +628,6 @@ private:
     void SegmentBodies(const std::vector<Point>& points, const std::vector<Blob>& blobs,
                        const DepthFrame& frame, const SensorSettings& sensor,
                        BodySegmentation& result);
-    void CutMergedObjects(std::vector<Cluster>& clusters, const std::vector<Point>& points);
     void PublishTracks(const SensorSettings& sensor);
 
     ColorEvidence MeasureColor(const Blob& blob, const std::vector<Point>& points,
